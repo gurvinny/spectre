@@ -241,7 +241,9 @@ The event loop never takes the write lock. Everything ingest produces (frames, l
 `ap_info`, threats) is buffered and written once a second in a single transaction from a worker
 thread, as are the inventory, summary and prune writes. Prune deletes and inventory upserts commit in
 chunks, so no single write holds the lock for long. A command's `cmd_ack` is visible to the API while
-it is still in the buffer, so the console never waits for the flush.
+it is still in the buffer, so the console never waits for the flush. Threats go out to Wazuh as they
+fire but reach the WebSocket only after that flush stores them, so each pushed threat carries its row
+`id`.
 
 Each WebSocket client gets its own queue of at most 50 batches. A client that drains slower than the
 250 ms broadcast (a slow link, a throttled background tab) loses its **oldest** batch, so it stays

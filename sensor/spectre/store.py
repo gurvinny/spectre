@@ -438,6 +438,15 @@ class Store:
             out.append(d)
         return out
 
+    def get_threat(self, threat_id: int) -> Optional[dict]:
+        row = self._read().execute(
+            "SELECT * FROM threats WHERE id=?", (threat_id,)).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        d["detail"] = json.loads(d["detail"]) if d.get("detail") else {}
+        return d
+
     def count_threats_since(self, since: float) -> int:
         row = self._read().execute(
             "SELECT COUNT(*) c FROM threats WHERE ts>=?", (since,)).fetchone()
@@ -524,12 +533,14 @@ class Store:
 
     def write_batch(self, frames: Iterable[Event] = (), board_events: Iterable[dict] = (),
                     ap_infos: Iterable[dict] = (),
-                    threats: Iterable[tuple[Threat, bool]] = ()) -> None:
-        """Write one ingest flush in a single transaction, in arrival order per table."""
+                    threats: Iterable[tuple[Threat, bool]] = ()) -> list[int]:
+        """Write one ingest flush in a single transaction, in arrival order per table.
+        Returns the new threat row ids, in the order the threats were given."""
         rows = [e.to_row() for e in frames]
         board_events, ap_infos, threats = list(board_events), list(ap_infos), list(threats)
         if not (rows or board_events or ap_infos or threats):
-            return
+            return []
+        ids: list[int] = []
         with self._lock:
             if rows:
                 self._db.executemany(_INSERT_FRAME, rows)
@@ -538,8 +549,9 @@ class Store:
             for rec in ap_infos:
                 self._insert_ap_info(rec)
             for t, sent in threats:
-                self._insert_threat(t, sent)
+                ids.append(self._insert_threat(t, sent))
             self._db.commit()
+        return ids
 
     def ap_info(self, since: float = 0.0, limit: int = 10000) -> list[dict]:
         rows = self._read().execute(

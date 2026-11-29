@@ -214,4 +214,24 @@ Event(received_at, sensor_id, band, frame_type, ch, rssi, seq,
 
 `models.FRAME_COLUMNS` lists the `frames` columns in `Event.to_row()` order.
 
+## Threat records
+
+Every detection is one row in the `threats` table, and its integer `id` is the detection's identity:
+the console shows it as `DET-0042`, and `GET /api/threats/{id}` returns that one row as
+`{"threat": {...}}` (`404` when it is gone, for example after retention pruned it).
+`GET /api/threats` lists rows newest first with the same fields.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | int | SQLite row id, stable for the life of the row |
+| `ts` | float | Epoch seconds the rule fired |
+| `rule` · `severity` · `rank` · `title` | str · str · int · str | `rank` 1 = critical … 5 = info |
+| `band` · `bssid` · `ssid` · `src` | str · str? · str? · str? | What the rule fired on |
+| `detail` | object | Rule-specific evidence (decoded JSON) |
+| `wazuh_sent` | 0/1 (REST), bool (WS) | Whether the syslog forward succeeded |
+
+A threat is forwarded to Wazuh the moment it fires, but it reaches the `/ws` feed only after the
+next ingest flush (about once a second) has stored it, so each pushed threat carries the same `id`
+as its stored row. If that write fails, the threat is still pushed, without an `id`.
+
 _Author: gurvinny · Project: SPECTRE_

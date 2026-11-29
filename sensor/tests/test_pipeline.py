@@ -169,6 +169,7 @@ class TestViewsAndStream(PipelineCase):
             task = asyncio.create_task(self.pipe._loop_broadcast())
             for ev in self.now_events(sim_events("deauth_flood")):
                 self.pipe.ingest(ev)
+            self.pipe.flush()
             msg = await asyncio.wait_for(q.get(), 2)
             task.cancel()
             self.pipe.unsubscribe(q)
@@ -178,6 +179,47 @@ class TestViewsAndStream(PipelineCase):
         self.assertEqual(msg["type"], "batch")
         self.assertEqual(len(msg["frames"]), 40)
         self.assertEqual([t["rule"] for t in msg["threats"]], ["deauth_flood"])
+
+    def test_a_streamed_threat_carries_its_stored_id(self):
+        for ev in self.now_events(sim_events("deauth_flood")):
+            self.pipe.ingest(ev)
+        self.assertEqual(self.pipe._threat_batch, [])     # not streamed before it is stored
+        self.pipe.flush()
+        [stored] = self.store.list_threats()
+        [pushed] = self.pipe._threat_batch
+        self.assertEqual((pushed["id"], pushed["rule"], pushed["wazuh_sent"]),
+                         (stored["id"], "deauth_flood", True))
+
+    def test_threats_flushed_by_the_loop_carry_ids_in_order(self):
+        self.cfg.set("threat_cooldown_seconds", 0)
+
+        async def run():
+            self.pipe.flush_seconds = 0.05
+            task = asyncio.create_task(self.pipe._loop_flush_frames())
+            for ev in self.now_events(sim_events("deauth_flood") * 2):
+                self.pipe.ingest(ev)
+            for _ in range(100):
+                if self.pipe._threat_batch:
+                    break
+                await asyncio.sleep(0.02)
+            task.cancel()
+
+        asyncio.run(run())
+        stored = sorted(t["id"] for t in self.store.list_threats())
+        self.assertGreater(len(stored), 1)
+        self.assertEqual([t["id"] for t in self.pipe._threat_batch], stored)
+
+    def test_a_failed_write_still_streams_the_threat_without_an_id(self):
+        def broken(*_):
+            raise RuntimeError("disk full")
+        self.store.write_batch = broken
+        for ev in self.now_events(sim_events("deauth_flood")):
+            self.pipe.ingest(ev)
+        with self.assertLogs("spectre.pipeline", "ERROR"):
+            self.pipe.flush()
+        [pushed] = self.pipe._threat_batch
+        self.assertEqual(pushed["rule"], "deauth_flood")
+        self.assertNotIn("id", pushed)
 
     def test_a_full_subscriber_queue_drops_its_oldest_batch(self):
         q = self.pipe.subscribe()

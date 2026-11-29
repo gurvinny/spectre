@@ -12,6 +12,7 @@ from unittest import mock
 from spectre.api import (DEFAULT_WEB_ORIGINS, MIN_PASSWORD, SESSION_COOKIE,
                          FailureLimiter, create_app, web_origins)
 from spectre.config import Config
+from spectre.models import Threat
 from spectre.pipeline import Pipeline
 from spectre.store import Store
 
@@ -22,7 +23,7 @@ ROGUE = "00:00:5E:00:53:66"
 AP = "00:00:5E:00:53:01"
 
 DATA_ROUTES = ["/api/overview", "/api/frames", "/api/devices", "/api/access-points",
-               "/api/search?q=x", "/api/threats", "/api/channels", "/api/summaries",
+               "/api/search?q=x", "/api/threats", "/api/threats/1", "/api/channels", "/api/summaries",
                "/api/settings", "/api/known-networks", "/api/muted-devices"]
 
 
@@ -208,6 +209,21 @@ class TestData(ApiCase):
         self.assertIn(("ap", AP), [(x["kind"], x["ref"]) for x in res])
         self.assertEqual({x["ref"] for x in res}, {AP})
         self.assertEqual(self.client.get("/api/channels").json()["channels"], {"6": 1})
+
+
+    def test_one_threat_by_id(self):
+        tid = self.store.insert_threat(Threat(ts=time.time(), rule="evil_twin",
+                                              severity="critical", title="Evil twin",
+                                              bssid=AP, detail={"k": 1}))
+        r = self.client.get(f"/api/threats/{tid}")
+        self.assertEqual(r.status_code, 200)
+        t = r.json()["threat"]
+        self.assertEqual((t["id"], t["rule"], t["bssid"], t["detail"]),
+                         (tid, "evil_twin", AP, {"k": 1}))
+        self.assertEqual(self.client.get(f"/api/threats/{tid + 1}").status_code, 404)
+        self.assertEqual(self.client.get("/api/threats/x").status_code, 422)
+        listed = self.client.get("/api/threats").json()["threats"]
+        self.assertEqual([x["id"] for x in listed], [tid])
 
 
 class TestWebSocket(ApiCase):

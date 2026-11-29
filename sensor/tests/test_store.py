@@ -148,6 +148,18 @@ class TestThreatsAndSummaries(StoreCase):
         self.assertEqual((row["id"], row["rank"], row["wazuh_sent"], row["detail"]),
                          (tid, 1, 1, {"rogue_bssid": "B", "known": [1, 2]}))
 
+    def test_batch_returns_threat_ids_and_get_threat_reads_one(self):
+        a = Threat(ts=10, rule="a", severity="high", title="A", detail={"n": 1})
+        b = Threat(ts=11, rule="b", severity="low", title="B")
+        ids = self.store.write_batch(threats=[(a, True), (b, False)])
+        self.assertEqual(len(ids), 2)
+        self.assertEqual([self.store.get_threat(i)["rule"] for i in ids], ["a", "b"])
+        row = self.store.get_threat(ids[0])
+        self.assertEqual((row["id"], row["wazuh_sent"], row["detail"]), (ids[0], 1, {"n": 1}))
+        self.assertIsNone(self.store.get_threat(max(ids) + 1))
+        self.assertIsNone(self.store.get_threat(0))
+        self.assertEqual(self.store.write_batch(), [])
+
     def test_threats_list_newest_first_and_count_since(self):
         for ts in (100, 300, 200):
             self.store.insert_threat(Threat(ts=ts, rule="r", severity="low", title=str(ts)))

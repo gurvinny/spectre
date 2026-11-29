@@ -21,7 +21,7 @@ MUTATIONS = [
      "for i in range(0, len(devices), len(devices)):",
      "test_inventory_upserts_commit_in_chunks"),
     ("batch-drops-threats",
-     "                self._insert_threat(t, sent)\n", "                pass\n",
+     "                ids.append(self._insert_threat(t, sent))\n", "                pass\n",
      "test_ingest_and_lifecycle_lines_return_while_the_lock_is_held"),
     ("dead-readers-kept",
      "                self._readers = [r for r in self._readers if r[0].is_alive()]\n", "",
