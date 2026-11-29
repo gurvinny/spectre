@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from "react";
 import { usePoll } from "@/hooks/usePoll";
-import { Panel, Pill, SectionHeader } from "@/components/ui";
+import { Fill, Panel, Pill, Screen, SectionHeader } from "@/components/ui";
 import { ThreatList } from "@/components/ThreatList";
 import { ThreatTimeline } from "@/components/viz/ThreatTimeline";
 import { SEVERITY_ORDER, severityColor } from "@/lib/format";
@@ -28,16 +28,17 @@ export default function ThreatsPage() {
   }, [data]);
 
   return (
-    <div className="flex flex-col gap-3 max-w-[1200px] mx-auto">
+    <Screen>
       <SectionHeader
-        index="⚠ SEC"
         title="Threats"
-        sub="detection log"
+        sub="Detection log"
         right={<Pill>{data?.threats.length ?? 0} logged</Pill>}
       />
 
-      <Panel title="Detection timeline">
-        <ThreatTimeline threats={data?.threats ?? []} height={190} />
+      <Panel title="Detection timeline" className="shrink-0">
+        <Fill className="h-[190px] xl:h-[clamp(110px,18vh,260px)]">
+          {(h) => <ThreatTimeline threats={data?.threats ?? []} height={h} />}
+        </Fill>
       </Panel>
 
       <div className="flex items-center gap-1.5 flex-wrap">
@@ -53,10 +54,10 @@ export default function ThreatsPage() {
         ))}
       </div>
 
-      <Panel bodyClassName="p-0 max-h-[calc(100vh-24rem)] overflow-y-auto">
+      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-y-auto">
         <ThreatList threats={rows} empty="No threats in the log." />
       </Panel>
-    </div>
+    </Screen>
   );
 }
 

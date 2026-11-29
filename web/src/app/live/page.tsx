@@ -9,7 +9,7 @@ import { useState, useMemo } from "react";
 import { Pause, Play } from "lucide-react";
 import { useLive } from "@/components/LiveProvider";
 import { FrameFeed } from "@/components/FrameFeed";
-import { Panel, Pill, SectionHeader } from "@/components/ui";
+import { Panel, Pill, Screen, SectionHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 const TYPES = ["ALL", "BEACON", "PROBE_REQ", "PROBE_RESP", "DATA", "DEAUTH", "DISASSOC", "AUTH"];
@@ -38,7 +38,7 @@ export default function LivePage() {
   }
 
   return (
-    <div className="flex flex-col gap-3 h-full min-h-0 max-w-[1500px] w-full mx-auto">
+    <Screen>
       <div className="flex items-center gap-3 flex-wrap">
         <SectionHeader index="≋ RAW" title="Live Feed" sub="frame stream" />
         <Pill color="var(--color-phosphor)" filled>
@@ -63,8 +63,8 @@ export default function LivePage() {
       </div>
 
       <Panel
-        className="flex-1 min-h-0"
-        bodyClassName="p-2 overflow-y-auto"
+        className="xl:flex-1 xl:min-h-0"
+        bodyClassName="p-2 overflow-y-auto max-h-[70dvh] xl:max-h-none"
         right={
           <span className="font-mono text-[0.62rem] text-ink-mute">
             {filtered.length} shown · {frames.length} buffered
@@ -74,7 +74,7 @@ export default function LivePage() {
       >
         <FrameFeed frames={filtered} />
       </Panel>
-    </div>
+    </Screen>
   );
 }
 

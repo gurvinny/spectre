@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { RotateCcw, RefreshCw, Power, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { usePoll } from "@/hooks/usePoll";
-import { Empty, Panel, Pill, SectionHeader } from "@/components/ui";
+import { Empty, Panel, Pill, Screen, SectionHeader } from "@/components/ui";
 import { bandColor, compact, fmtUptime, timeAgo } from "@/lib/format";
 import {
   ackText, boardLink, buildSetCommand, fmtPct, levelColor, linkStat, linkText, liveness, lossLevel,
@@ -28,11 +28,10 @@ export default function BoardsPage() {
   const control = data?.control_enabled ?? false;
 
   return (
-    <div className="flex flex-col gap-3 max-w-[1200px] mx-auto pb-10">
+    <Screen>
       <SectionHeader
-        index="◈ HW"
         title="Boards"
-        sub="sniffer health"
+        sub="Sniffer health"
         right={
           <Pill color={control ? "var(--color-rf-amber)" : "var(--color-ink-mute)"}>
             control {control ? "on" : "off"}
@@ -50,13 +49,13 @@ export default function BoardsPage() {
       {data && boards.length === 0 && (
         <Panel><Empty>No board has reported yet.</Empty></Panel>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 xl:gap-[var(--cc-gap)] xl:flex-1 xl:min-h-0">
         {boards.map((b) => (
           <BoardCard key={b.sensor_id} board={b} now={now}
             control={control && b.controllable} onChange={refresh} />
         ))}
       </div>
-    </div>
+    </Screen>
   );
 }
 
@@ -70,8 +69,10 @@ function BoardCard({ board, now, control, onChange }: {
   const link = linkStat(board);
 
   return (
-    <div data-testid="board-card" data-board={board.sensor_id}>
+    <div data-testid="board-card" data-board={board.sensor_id} className="xl:min-h-0 xl:flex xl:flex-col">
       <Panel
+        className="xl:flex-1 xl:min-h-0"
+        bodyClassName="xl:overflow-y-auto"
         title={board.sensor_id}
         right={
           <span className="flex items-center gap-1.5">

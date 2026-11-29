@@ -107,14 +107,13 @@ function DesktopHeader() {
       </nav>
       <div className="ml-auto flex items-center gap-3">
         <LinkPill />
-        <ThemeSwitcher />
         <button
           type="button"
           onClick={openSearch}
-          className="h-10 w-48 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
+          className="h-10 w-[clamp(12rem,calc(100vw-64rem),28rem)] shrink min-w-0 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
         >
           <Search size={16} strokeWidth={2.5} aria-hidden="true" />
-          <span className="flex-1 text-left">Search</span>
+          <span className="flex-1 text-left truncate">Search devices, networks, detections</span>
           <span className="flex gap-1" aria-hidden="true">
             <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">⌘</kbd>
             <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
@@ -132,6 +131,11 @@ function DesktopHeader() {
         >
           <Settings size={18} strokeWidth={2.5} aria-hidden="true" />
         </Link>
+        <ThemeSwitcher
+          iconOnly
+          iconSize={18}
+          className="h-10 w-10 border bg-field text-muted hover:text-text hover:bg-field hover:border-line-strong"
+        />
       </div>
     </header>
   );
@@ -328,10 +332,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           id="main"
           className={cn(
             "flex-1 min-w-0 w-full mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))]",
-            // The Command Center fills the screen edge to edge; other routes keep the reading width and scroll.
-            pathname === "/"
-              ? "xl:p-[var(--cc-margin)]"
-              : "max-w-[1600px] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10",
+                        // Every view fills the screen edge to edge at desktop width; the deferred
+            // battlespace keeps its old scrolling layout.
+            pathname.startsWith("/battlespace")
+              ? "max-w-[1600px] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10"
+              : "xl:p-[var(--cc-margin)]",
           )}
         >
           {children}

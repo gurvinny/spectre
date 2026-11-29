@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { Trash2, Plus, Save, Check } from "lucide-react";
 import { api } from "@/lib/api";
 import { usePoll } from "@/hooks/usePoll";
-import { Panel, Pill } from "@/components/ui";
+import { Panel, Pill, Screen } from "@/components/ui";
 import { useTheme } from "@/components/ThemeProvider";
 import { THEMES } from "@/lib/theme";
 import type { KnownNetwork } from "@/lib/types";
@@ -43,8 +43,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 max-w-[900px] mx-auto pb-10">
-      <div className="flex items-center gap-3 sticky top-0 z-10 py-1">
+    <Screen>
+      <div className="flex items-center gap-3 py-1 shrink-0">
         <h1 className="font-display text-lg tracking-wide text-ink">Settings</h1>
         <button
           onClick={save}
@@ -54,6 +54,8 @@ export default function SettingsPage() {
         </button>
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 xl:gap-[var(--cc-gap)] xl:flex-1 xl:min-h-0">
+      <div className="flex flex-col gap-4 xl:gap-[var(--cc-gap)] xl:min-h-0 xl:overflow-y-auto xl:pr-1">
       <Appearance />
 
       <Panel title="Detection thresholds">
@@ -75,6 +77,8 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
+      </div>
+      <div className="flex flex-col gap-4 xl:gap-[var(--cc-gap)] xl:min-h-0 xl:overflow-y-auto xl:pr-1">
       <Panel title="Retention & disk guard">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Num label="Raw frame retention (hours)" k="raw_retention_hours" v={NUM(draft.raw_retention_hours)} set={set} />
@@ -109,9 +113,13 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
+      </div>
+      <div className="flex flex-col gap-4 xl:gap-[var(--cc-gap)] xl:min-h-0 xl:overflow-y-auto xl:pr-1">
       <KnownNetworks />
       <PasswordCard />
-    </div>
+      </div>
+      </div>
+    </Screen>
   );
 }
 
@@ -227,7 +235,7 @@ function KnownNetworks() {
       <p className="font-mono text-[0.66rem] text-ink-mute mb-3">
         A trusted SSID seen from a BSSID that is not on this list raises an evil-twin alert.
       </p>
-      <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 mb-3">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-2 mb-3">
         <input value={ssid} onChange={(e) => setSsid(e.target.value)} placeholder="SSID" className={inputCls} />
         <input value={bssid} onChange={(e) => setBssid(e.target.value)} placeholder="BSSID (optional)" className={inputCls} />
         <select value={band} onChange={(e) => setBand(e.target.value)} className={inputCls}>

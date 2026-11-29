@@ -14,7 +14,7 @@ import { RadarPPI } from "@/components/viz/RadarPPI";
 import { ThroughputScope } from "@/components/viz/ThroughputScope";
 import { Chart } from "@/components/viz/Chart";
 import { axisStyle, chartBase } from "@/lib/echartsTheme";
-import { Panel, SectionHeader, Pill } from "@/components/ui";
+import { Fill, Panel, Pill, Screen, SectionHeader } from "@/components/ui";
 import { channelsFromFrames } from "@/lib/format";
 import type { AccessPoint, Device } from "@/lib/types";
 
@@ -69,61 +69,75 @@ export default function SpectrumPage() {
   });
 
   return (
-    <div className="flex flex-col gap-4 max-w-[1600px] mx-auto">
+    <Screen>
       <SectionHeader
-        index="◈ SIG"
         title="Spectrum"
-        sub="live signal processing"
+        sub="Live signal processing"
         right={<Pill color="var(--color-phosphor)">{overview?.fps.toFixed(0) ?? 0} fps</Pill>}
       />
 
-      <Panel title="Spectrum analyzer — utilization & peak-hold" accent>
-        <SpectrumAnalyzer
-          channels={Object.keys(liveChannels).length ? liveChannels : overview?.channels ?? {}}
-          height={210}
-        />
-      </Panel>
+      <div className="flex flex-col gap-4 xl:flex-1 xl:min-h-0 xl:grid xl:grid-cols-3 xl:grid-rows-[minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)]">
+        <Panel title="Spectrum analyzer: utilization and peak-hold" className="xl:col-span-3 xl:min-h-0">
+          <Fill className="h-[210px] xl:h-full">
+            {(h) => (
+              <SpectrumAnalyzer
+                channels={Object.keys(liveChannels).length ? liveChannels : overview?.channels ?? {}}
+                height={h - 20}
+              />
+            )}
+          </Fill>
+        </Panel>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Panel
           title="Spectrogram waterfall"
-          className="lg:col-span-2"
+          className="xl:col-span-2 xl:min-h-0"
           right={<span className="font-mono text-[0.62rem] text-ink-mute">time ↓ · channel →</span>}
         >
-          <Waterfall frames={frames} height={360} />
+          <Fill className="h-[360px] xl:h-full">{(h) => <Waterfall frames={frames} height={h} />}</Fill>
         </Panel>
 
         <Panel
-          title="Threat radar (PPI)"
+          title="Threat radar"
+          className="xl:min-h-0"
           right={<Pill color="var(--color-alert)">{threatIds.size} flagged</Pill>}
         >
-          <RadarPPI
-            aps={apData?.access_points ?? []}
-            devices={devData?.devices ?? []}
-            frames={frames}
-            threatIds={threatIds}
-            height={360}
-          />
+          <Fill className="h-[360px] xl:h-full">
+            {(h) => (
+              <RadarPPI
+                aps={apData?.access_points ?? []}
+                devices={devData?.devices ?? []}
+                frames={frames}
+                threatIds={threatIds}
+                height={h}
+              />
+            )}
+          </Fill>
         </Panel>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Panel title="Throughput — frames/sec">
-          <ThroughputScope
-            data={(sum?.summaries ?? []).map((s) => ({ ts: s.ts, fps: s.fps }))}
-            height={220}
-          />
+        <Panel title="Throughput: frames/sec" className="xl:min-h-0">
+          <Fill className="h-[220px] xl:h-full">
+            {(h) => (
+              <ThroughputScope
+                data={(sum?.summaries ?? []).map((s) => ({ ts: s.ts, fps: s.fps }))}
+                height={h}
+              />
+            )}
+          </Fill>
         </Panel>
-        <Panel title="Frame-type distribution">
-          {frameTypes.length ? (
-            <Chart build={typeBar} deps={[frameTypes]} style={{ height: 220 }} />
-          ) : (
-            <div className="h-[220px] grid place-items-center font-mono text-xs text-ink-mute">
-              awaiting frames…
-            </div>
-          )}
+        <Panel title="Frame-type distribution" className="xl:col-span-2 xl:min-h-0">
+          <Fill className="h-[220px] xl:h-full">
+            {(h) =>
+              frameTypes.length ? (
+                <Chart build={typeBar} deps={[frameTypes]} style={{ height: h }} />
+              ) : (
+                <div style={{ height: h }} className="grid place-items-center font-mono text-xs text-ink-mute">
+                  awaiting frames…
+                </div>
+              )
+            }
+          </Fill>
         </Panel>
       </div>
-    </div>
+    </Screen>
   );
 }
