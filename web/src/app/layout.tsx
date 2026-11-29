@@ -1,23 +1,23 @@
 /**
- * Root layout — loads the technical type system and mounts the auth gate.
+ * Root layout: loads the type system (Space Grotesk titles, Inter Tight UI,
+ * IBM Plex Mono data), applies the saved theme before paint, mounts the gate.
  * Author: gurvinny
  */
 import type { Metadata } from "next";
-import { Chakra_Petch, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { Space_Grotesk, Inter_Tight, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthGate } from "@/components/AuthGate";
 import { ThemeProvider, themeBootstrap } from "@/components/ThemeProvider";
-import { Starfield } from "@/components/viz/Starfield";
 
-const chakra = Chakra_Petch({
-  weight: ["400", "500", "600", "700"],
+const spaceGrotesk = Space_Grotesk({
+  weight: ["500", "600", "700"],
   subsets: ["latin"],
-  variable: "--font-chakra",
+  variable: "--font-space-grotesk",
 });
-const plexSans = IBM_Plex_Sans({
+const interTight = Inter_Tight({
   weight: ["400", "500", "600"],
   subsets: ["latin"],
-  variable: "--font-plex-sans",
+  variable: "--font-inter-tight",
 });
 const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
@@ -40,15 +40,14 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${chakra.variable} ${plexSans.variable} ${plexMono.variable}`}
+      className={`${spaceGrotesk.variable} ${interTight.variable} ${plexMono.variable}`}
     >
       <head>
-        {/* Apply the saved skin before first paint so there's no flash. */}
+        {/* Apply the saved theme before first paint so there is no flash. */}
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
       <body>
         <ThemeProvider>
-          <Starfield />
           <AuthGate>{children}</AuthGate>
         </ThemeProvider>
       </body>

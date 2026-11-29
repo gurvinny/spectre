@@ -121,9 +121,9 @@ function Appearance() {
   return (
     <Panel title="Appearance">
       <p className="font-mono text-[0.66rem] text-ink-mute mb-3">
-        Console skin — recolors the whole interface. Saved to this browser.
+        Theme for this browser. Dark keeps a pure black background, so it suits OLED screens.
       </p>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {THEMES.map((t) => {
           const active = t.id === theme;
           return (
@@ -138,8 +138,8 @@ function Appearance() {
               }`}
             >
               <span
-                className="w-4 h-4 rounded-full shrink-0"
-                style={{ background: t.accent, boxShadow: active ? `0 0 8px ${t.accent}` : "none" }}
+                className="w-4 h-4 rounded-full shrink-0 border border-line-strong"
+                style={{ background: t.id === "light" ? "#ffffff" : "#000000" }}
               />
               <span className="flex-1 font-mono text-xs text-ink">{t.label}</span>
               {active && <Check size={13} className="text-phosphor" />}
@@ -148,7 +148,7 @@ function Appearance() {
         })}
       </div>
       <p className="font-mono text-[0.6rem] text-ink-mute mt-3">
-        Motion (starfield, sweeps, radar) follows your system “reduce motion” setting.
+        Motion (sweeps, radar) follows your system “reduce motion” setting.
       </p>
     </Panel>
   );

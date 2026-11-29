@@ -1,46 +1,39 @@
 /**
- * SPECTRE lockup: the PEAK mark beside the phosphor wordmark.
- * The mark is drawn with the theme variables, so it follows the active skin.
+ * SPECTRE brand artwork. The original lockup and mark SVGs (docs/assets, copied
+ * to public/brand) are drawn unaltered; each has a Light and a Dark version and
+ * the active theme shows one of them via CSS, so the right art paints before
+ * hydration.
  * Author: gurvinny
  */
 import { cn } from "@/lib/utils";
 
-/** The PEAK mark: a spectrum trace with one channel peak and the threat point on top. */
-export function PeakMark({ className }: { className?: string }) {
+/** Full lockup: mark plus wordmark (400 × 80 artwork). `height` in px. */
+export function SpectreLockup({ height = 28, className }: { height?: number; className?: string }) {
+  const width = height * 5;
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className={cn("shrink-0", className)}>
-      <rect x="3.5" y="3.5" width="57" height="57" rx="13" fill="var(--color-scope-bg)"
-        stroke="var(--color-phosphor-dim)" strokeWidth="3" />
-      <path d="M11 47 H18.5 L22 40.5 L25.5 45 L32 18 L38.5 45 L42 40.5 L45.5 47 H53" fill="none"
-        stroke="var(--color-phosphor)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="32" cy="14" r="5.6" fill="var(--color-alert)" />
-    </svg>
+    <span className={cn("inline-flex shrink-0", className)} style={{ height, width }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/spectre-lockup-light.svg" alt="SPECTRE" width={width} height={height} className="brand-light" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/spectre-lockup.svg" alt="SPECTRE" width={width} height={height} className="brand-dark" />
+    </span>
   );
 }
 
-export function SpectreMark({
-  size = "md",
-  subtitle = true,
-}: {
-  size?: "sm" | "md" | "lg";
-  subtitle?: boolean;
-}) {
-  const scale =
-    size === "lg" ? "text-3xl" : size === "sm" ? "text-base" : "text-xl";
-  const mark = size === "lg" ? "h-11 w-11" : size === "sm" ? "h-6 w-6" : "h-8 w-8";
+/** The PEAK mark alone (square artwork). */
+export function PeakMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <PeakMark className={mark} />
-      <div className="flex flex-col gap-0.5">
-        <div className={cn("font-display font-700 tracking-[0.32em] text-phosphor phosphor-glow leading-none", scale)}>
-          SPECTRE
-        </div>
-        {subtitle && (
-          <div className="eyebrow text-[0.55rem]">
-            Electromagnetic Threat Reconnaissance
-          </div>
-        )}
-      </div>
-    </div>
+    <span className={cn("inline-flex shrink-0", className)} style={{ height: size, width: size }} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/spectre-mark-light.svg" alt="" width={size} height={size} className="brand-light" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/spectre-mark.svg" alt="" width={size} height={size} className="brand-dark" />
+    </span>
   );
+}
+
+/** Lockup sized for the auth and boot screens. */
+export function SpectreMark({ size = "md" }: { size?: "sm" | "md" | "lg"; subtitle?: boolean }) {
+  const h = size === "lg" ? 44 : size === "sm" ? 24 : 34;
+  return <SpectreLockup height={h} />;
 }
