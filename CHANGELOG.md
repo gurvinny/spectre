@@ -6,6 +6,17 @@ release names the firmware it ships.
 
 ## [Unreleased]
 
+### Console
+- New Light and Dark themes replace the four dark skins. A skin saved by a beta build loads as Dark.
+  Dark keeps a pure black canvas for OLED screens.
+- New shell. Wide screens get a header with the full navigation. Narrower screens get a compact header,
+  bottom tabs and a menu drawer, so the sidebar no longer squeezes content at phone width.
+- The original lockup artwork replaces the theme-tinted logo. New typefaces: Space Grotesk, Inter Tight
+  and IBM Plex Mono.
+- Border colour utilities now apply.
+- Closing search or the menu returns focus to the control that opened it.
+- The starfield background is gone.
+
 ### Fixed
 - Wazuh decoder in `docs/wazuh-integration.md` now matches on a real manager. It keyed on
   `program_name`, which the Wazuh pre-decoder never extracts from an RFC 5424 line, so no event decoded.

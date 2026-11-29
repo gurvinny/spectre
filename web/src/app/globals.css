@@ -1,186 +1,129 @@
 /*
- * SPECTRE — global styles & design tokens
- * Visual language: RF spectrum-analyzer / signals console (phosphor on scope-black).
- * The accent (phosphor) is themeable at runtime via html[data-theme=…]; status,
- * severity and band-contrast colors stay semantic across every skin.
+ * SPECTRE global styles.
+ * Palette values live in tokens.css (html[data-theme=light|dark]); this file maps
+ * them onto Tailwind's colour scale and defines the shared primitives. The legacy
+ * scope/phosphor names stay as aliases so charts, the 3D scene and older call
+ * sites keep resolving while views migrate.
  * Author: gurvinny
  */
 @import "tailwindcss";
+@import "./tokens.css";
 
 @theme {
-  /* ── surfaces (blue-black, not pure black) — constant across skins ── */
-  --color-scope-bg: #0a0e12;
-  --color-scope-panel: #0f1620;
-  --color-scope-panel2: #131d29;
-  --color-scope-grid: #1e2a35;
-  --color-scope-line: #263542;
+  /* ── approved palette ── */
+  --color-canvas: var(--spectre-canvas);
+  --color-surface: var(--spectre-surface);
+  --color-field: var(--spectre-field);
+  --color-line: var(--spectre-border);
+  --color-line-strong: var(--spectre-border-strong);
+  --color-text: var(--spectre-text);
+  --color-muted: var(--spectre-text-muted);
+  --color-primary: var(--spectre-primary);
+  --color-on-primary: var(--spectre-primary-text);
+  --color-primary-soft: var(--spectre-primary-soft);
+  --color-selection: var(--spectre-selection);
+  --color-critical: var(--spectre-critical);
+  --color-high: var(--spectre-high);
+  --color-high-soft: var(--spectre-high-soft);
+  --color-warning: var(--spectre-warning);
+  --color-warning-soft: var(--spectre-warning-soft);
+  --color-info: var(--spectre-info);
+  --color-band24: var(--spectre-band-24);
+  --color-band5: var(--spectre-band-5);
 
-  /* ── phosphor signal (THEMEABLE — default skin: Phosphor / teal) ── */
-  --color-phosphor: #35e0c4;   /* primary trace / signal / accent */
-  --color-phosphor-dim: #1c8a79;
+  /* ── legacy aliases (ECharts, 3D, unmigrated call sites) ── */
+  --color-scope-bg: var(--spectre-canvas);
+  --color-scope-panel: var(--spectre-surface);
+  --color-scope-panel2: var(--spectre-field);
+  --color-scope-grid: var(--spectre-border);
+  --color-scope-line: var(--spectre-border);
+  --color-ink: var(--spectre-text);
+  --color-ink-dim: var(--spectre-text-muted);
+  --color-ink-mute: var(--spectre-text-muted);
+  --color-phosphor: var(--spectre-band-24);
+  --color-phosphor-dim: var(--spectre-primary);
+  --color-violet: var(--spectre-band-5);
+  --color-rf-amber: var(--spectre-warning);
+  --color-alert: var(--spectre-critical);
+  --color-sev-critical: var(--spectre-critical);
+  --color-sev-high: var(--spectre-high);
+  --color-sev-medium: var(--spectre-warning);
+  --color-sev-low: var(--spectre-primary);
+  --color-sev-info: var(--spectre-info);
 
-  /* ── fixed RF accents ── */
-  --color-rf-amber: #f5a623;   /* attention / RF activity */
-  --color-alert: #ff4d5e;      /* threats / critical */
-  --color-violet: #9b8cff;     /* 5GHz band accent (kept distinct from phosphor) */
-
-  /* ── text ── */
-  --color-ink: #c9d6df;
-  --color-ink-dim: #8598a6;
-  --color-ink-mute: #5b6b78;
-
-  /* ── severity ramp (status — reserved, never themed) ── */
-  --color-sev-critical: #ff4d5e;
-  --color-sev-high: #ff8a3d;
-  --color-sev-medium: #f5c542;
-  --color-sev-low: #35e0c4;
-  --color-sev-info: #6b8fb0;
-
-  --font-display: var(--font-chakra), ui-sans-serif, system-ui;
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-}
-
-/*
- * Theme skins — override only the accent pair. html[data-theme] (0,1,1) beats the
- * @theme :root (0,1,0), so the whole app (text-phosphor, borders, glows, charts
- * that read the var) recolors with a single attribute swap, no JS repaint.
- */
-html[data-theme="amber"] {
-  --color-phosphor: #f5b53d;
-  --color-phosphor-dim: #9a6a12;
-}
-html[data-theme="ice"] {
-  --color-phosphor: #48b4ff;
-  --color-phosphor-dim: #2065a0;
-}
-html[data-theme="nightvision"] {
-  --color-phosphor: #48f09a;
-  --color-phosphor-dim: #1c8a55;
+  --font-display: var(--spectre-font-display);
+  --font-sans: var(--spectre-font-ui);
+  --font-mono: var(--spectre-font-data);
 }
 
 :root {
-  color-scheme: dark;
-  /* accent-tinted glow, derived from the active phosphor so it follows the skin */
-  --glow: color-mix(in oklab, var(--color-phosphor) 55%, transparent);
-  --glow-soft: color-mix(in oklab, var(--color-phosphor) 16%, transparent);
+  --glow-soft: color-mix(in oklab, var(--spectre-primary) 12%, transparent);
 }
 
-* {
-  border-color: var(--color-scope-line);
-}
+@layer base {
+  /* In the base layer so border-* colour utilities can override it (#64). */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--spectre-border);
+  }
 
-html,
-body {
-  background: var(--color-scope-bg);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Faint scope grid behind the whole app — the RF-instrument backdrop. */
-body {
-  background-image:
-    linear-gradient(var(--color-scope-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-scope-grid) 1px, transparent 1px);
-  background-size: 44px 44px;
-  background-position: -1px -1px;
-  background-attachment: fixed;
-  position: relative;
-}
-body::before {
-  /* vignette + faint accent bloom at the top so the grid fades at the edges */
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% -10%, var(--glow-soft), transparent 45%),
-    radial-gradient(ellipse at 50% 0%, transparent 40%, rgba(10, 14, 18, 0.9) 100%);
-  z-index: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .phosphor-glow {
-    text-shadow: 0 0 8px var(--glow);
+  html,
+  body {
+    background: var(--spectre-canvas);
+    color: var(--spectre-text);
+    font-family: var(--spectre-font-ui);
+    -webkit-font-smoothing: antialiased;
   }
 }
 
-/* ── reusable primitives ── */
+/* ── shared primitives ── */
 .panel {
-  background: color-mix(in oklab, var(--color-scope-panel) 92%, transparent);
-  border: 1px solid var(--color-scope-line);
-  border-radius: 5px;
-  backdrop-filter: blur(3px);
-  box-shadow: 0 1px 0 color-mix(in oklab, #fff 3%, transparent) inset,
-    0 8px 24px -18px #000;
-}
-/* accented panels get a hairline of phosphor along the top edge */
-.panel-accent {
-  border-top-color: color-mix(in oklab, var(--color-phosphor) 45%, var(--color-scope-line));
-  box-shadow: 0 -1px 0 var(--glow-soft) inset, 0 8px 24px -18px #000;
+  background: var(--spectre-surface);
+  border: 1px solid var(--spectre-border);
+  border-radius: var(--spectre-panel-radius);
+  box-shadow: var(--spectre-shadow);
 }
 
 .panel-head {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-ink-dim);
+  font-family: var(--spectre-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--spectre-text);
 }
 
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.28em;
+  font-family: var(--spectre-font-data);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--color-ink-mute);
+  color: var(--spectre-text-muted);
 }
 
 .hairline {
-  border-top: 1px solid var(--color-scope-line);
+  border-top: 1px solid var(--spectre-border);
 }
 
-/* Scanline sheen for the banner / hero — subtle CRT reference. */
-.scanlines {
-  position: relative;
-}
-.scanlines::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 2px,
-    rgba(0, 0, 0, 0.16) 3px
-  );
-  mix-blend-mode: multiply;
-  border-radius: inherit;
-}
-
-/* blinking cursor / armed indicator */
+/* live indicator */
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
+  50% { opacity: 0.35; }
 }
 .armed-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
 
 /* ── reactive data motion ── */
-/* brief accent wash when a live value changes (stat tiles) */
 @keyframes data-flash {
-  0% { background: var(--glow-soft); }
+  0% { background: var(--spectre-primary-soft); }
   100% { background: transparent; }
 }
 .flash-accent {
   animation: data-flash 0.9s ease-out;
 }
-/* red wash when a new threat lands */
 @keyframes alert-flash {
-  0% { background: color-mix(in oklab, var(--color-alert) 22%, transparent); }
+  0% { background: var(--spectre-high-soft); }
   100% { background: transparent; }
 }
 .flash-alert {
@@ -213,41 +156,49 @@ body::before {
   .scope-sweep { animation: none; opacity: 0; }
 }
 
-/* thin scope scrollbars */
-::-webkit-scrollbar { width: 9px; height: 9px; }
-::-webkit-scrollbar-track { background: var(--color-scope-bg); }
+/* scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-scope-line);
-  border-radius: 4px;
+  background: var(--spectre-border);
+  border-radius: 6px;
+  border: 2px solid var(--spectre-canvas);
 }
-::-webkit-scrollbar-thumb:hover { background: var(--color-phosphor-dim); }
+::-webkit-scrollbar-thumb:hover { background: var(--spectre-border-strong); }
 
 /* data tables */
-.data-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.8rem; }
+.data-table { width: 100%; border-collapse: collapse; font-family: var(--spectre-font-data); font-size: 0.8125rem; }
 .data-table th {
   text-align: left;
+  font-family: var(--spectre-font-ui);
   font-weight: 500;
-  color: var(--color-ink-mute);
-  font-size: 0.64rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-scope-line);
+  color: var(--spectre-text-muted);
+  font-size: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--spectre-border);
   position: sticky;
   top: 0;
-  background: var(--color-scope-panel);
+  background: var(--spectre-surface);
   z-index: 1;
 }
 .data-table td {
-  padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--color-scope-line) 55%, transparent);
-  color: var(--color-ink);
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--spectre-border);
+  color: var(--spectre-text);
   white-space: nowrap;
 }
+.data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr { transition: background 0.12s ease; }
-.data-table tbody tr:hover { background: var(--glow-soft); }
+.data-table tbody tr:hover { background: var(--spectre-field); }
 
 :focus-visible {
-  outline: 2px solid var(--color-phosphor);
+  outline: 2px solid var(--spectre-primary);
   outline-offset: 2px;
+}
+
+/* Lockup artwork: both files are in the DOM, the theme picks one, so there is
+   no flash before hydration. */
+html[data-theme="dark"] .brand-light,
+html[data-theme="light"] .brand-dark {
+  display: none;
 }

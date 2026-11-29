@@ -37,8 +37,8 @@ test("battlespace draws a real frame and keeps its WebGL context", async ({ page
 
   await expect(page.locator("canvas").first(), "a canvas should mount").toBeVisible();
 
-  // The layout mounts a 2D Starfield canvas on every page, so it is the first
-  // canvas in the DOM. Pick the one that actually owns a WebGL context.
+  // Other canvases (charts) can share the page. Pick the one that actually
+  // owns a WebGL context.
   const idx = await webglCanvasIndex(page);
   expect(idx, "a canvas with a WebGL context should exist").toBeGreaterThanOrEqual(0);
   const canvas = page.locator("canvas").nth(idx);

@@ -51,3 +51,6 @@ firmware/spectre-sniffer/sdkconfig
 firmware/spectre-sniffer/sdkconfig.old
 firmware/spectre-sniffer/managed_components/
 firmware/test/out/
+
+# Written by `next dev`; not part of the project
+web/AGENTS.md
