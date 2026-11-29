@@ -1,0 +1,121 @@
+/** Threat radar geometry: angle from channel, radius from RSSI, a capped contact list. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  apChannel, bandOf, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+} from "@/lib/radar";
+import type { AccessPoint, Device, Frame } from "@/lib/types";
+
+const deg = (rad: number) => Math.round((rad * 180) / Math.PI);
+
+const ap = (bssid: string, channels: string, rssi: number | null, band = "2.4GHz", ssid: string | null = "Net"): AccessPoint => ({
+  bssid, ssid, band, channels, first_seen: 0, last_seen: 0, last_rssi: rssi, beacons: 1, is_known: 0,
+});
+const dev = (mac: string, rssi: number, bands = "2.4GHz"): Device => ({
+  mac, first_seen: 0, last_seen: 0, bands, last_rssi: rssi, min_rssi: rssi, max_rssi: rssi,
+  frames: 1, is_random: 0, last_ssid: null,
+});
+
+test("rssi maps linearly from -30 at the centre to -90 at the edge, clamped", () => {
+  assert.equal(rssiRadius(-30), 0);
+  assert.equal(rssiRadius(-90), 1);
+  assert.equal(rssiRadius(-60), 0.5);
+  assert.equal(rssiRadius(-20), 0);
+  assert.equal(rssiRadius(-100), 1);
+  assert.equal(rssiRadius(null), 1);
+  assert.ok(Math.abs(rssiRadius(-50) - 1 / 3) < 1e-9);
+});
+
+test("2.4 GHz channels run down the left half and 5 GHz down the right, low channels on top", () => {
+  // canvas angles: -90 north, 180/-180 west, 0 east, 90 south
+  assert.equal(deg(channelAngle("2.4", 1)), -102);
+  assert.equal(deg(channelAngle("2.4", 14)), -258);
+  assert.equal(deg(channelAngle("5", 36)), -78);
+  assert.equal(deg(channelAngle("5", 177)), 78);
+  // monotonic within a band
+  assert.ok(channelAngle("2.4", 6) < channelAngle("2.4", 1));
+  assert.ok(channelAngle("5", 149) > channelAngle("5", 64));
+  // the 5 GHz gap 64 -> 100 is one slot, not 36 channels' worth
+  const step = channelAngle("5", 40) - channelAngle("5", 36);
+  assert.ok(Math.abs(channelAngle("5", 100) - channelAngle("5", 64) - step) < 1e-9);
+  // unknown channel sits mid-band (west / east)
+  assert.equal(deg(channelAngle("2.4", null)), -180);
+  assert.equal(deg(channelAngle("5", null)), 0);
+});
+
+test("an off-list channel lands between its neighbours", () => {
+  const a = channelAngle("5", 38);
+  assert.ok(a > channelAngle("5", 36) && a < channelAngle("5", 40));
+  assert.equal(channelAngle("5", 10), channelAngle("5", 36));
+  assert.equal(channelAngle("5", 200), channelAngle("5", 177));
+});
+
+test("band comes from the channel first, then the band string", () => {
+  assert.equal(bandOf("5GHz", 6), "2.4");
+  assert.equal(bandOf("2.4GHz", 36), "5");
+  assert.equal(bandOf("5GHz", null), "5");
+  assert.equal(bandOf("2.4GHz,5GHz", null), "2.4");
+  assert.equal(bandOf("unknown", null), null);
+  assert.equal(bandOf(null, null), null);
+});
+
+test("an AP's channel is the first number in its list", () => {
+  assert.equal(apChannel("6,11"), 6);
+  assert.equal(apChannel(" ,x,149"), 149);
+  assert.equal(apChannel(""), null);
+  assert.equal(apChannel(null), null);
+});
+
+test("the newest frame from a source sets its channel", () => {
+  const f = (src: string | null, ch: number | null): Frame => ({
+    ts: 0, sensor: "s", band: "2.4GHz", type: "DATA", ch, rssi: -50, src, dst: null, bssid: null, ssid: null,
+  });
+  const m = lastChannelBySource([f("aa:bb", 11), f("AA:BB", 1), f("cc", null), f(null, 6), f("cc", 36)]);
+  assert.equal(m.get("AA:BB"), 11);
+  assert.equal(m.get("CC"), 36);
+  assert.equal(m.size, 2);
+});
+
+test("contacts put flagged first, then strongest, capped with a hidden count", () => {
+  const aps = [ap("A1", "1", -70), ap("A2", "6", -40), ap("A3", "36", -55, "5GHz"), ap("A4", "11", -80)];
+  const { contacts, hidden } = radarContacts(aps, [], new Set(["A4"]), new Map(), 3);
+  assert.deepEqual(contacts.map((c) => c.id), ["A4", "A2", "A3"]);
+  assert.equal(hidden, 1);
+  assert.equal(contacts[0].flagged, true);
+  assert.equal(contacts[1].flagged, false);
+  assert.equal(contacts[2].band, "5");
+  assert.equal(contacts[1].angle, channelAngle("2.4", 6));
+  assert.equal(contacts[1].radius, rssiRadius(-40));
+});
+
+test("only flagged devices are drawn, on the channel they were last heard on", () => {
+  const devices = [dev("d1", -40), dev("d2", -45, "5GHz")];
+  const { contacts } = radarContacts([], devices, new Set(["D2"]), new Map([["D2", 149]]));
+  assert.equal(contacts.length, 1);
+  assert.equal(contacts[0].id, "D2");
+  assert.equal(contacts[0].kind, "device");
+  assert.equal(contacts[0].ch, 149);
+  assert.equal(contacts[0].angle, channelAngle("5", 149));
+});
+
+test("an id seen as an AP is not drawn twice, and bandless contacts are skipped", () => {
+  const aps = [ap("a1", "6", -50), ap("A1", "6", -50), ap("X", "", -50, "unknown")];
+  const { contacts, hidden } = radarContacts(aps, [dev("a1", -30)], new Set(["A1"]));
+  assert.deepEqual(contacts.map((c) => c.id), ["A1"]);
+  assert.equal(hidden, 0);
+});
+
+test("hidden SSIDs label by the MAC tail", () => {
+  const { contacts } = radarContacts([ap("00:00:5E:00:53:01", "1", -50, "2.4GHz", "?")], [], undefined);
+  assert.equal(contacts[0].label, "00:53:01");
+});
+
+test("labels skip overlaps, obstacles and out-of-bounds, up to the max", () => {
+  const b = (x: number, y: number) => ({ x, y, w: 10, h: 5 });
+  assert.deepEqual(placeLabels([b(0, 0), b(5, 2), b(20, 0), b(40, 0), b(60, 0)], [], undefined, 3), [0, 2, 3]);
+  assert.deepEqual(placeLabels([b(0, 0), b(20, 0)], [b(22, 1)]), [0]);
+  assert.deepEqual(placeLabels([b(-1, 0), b(5, 0)], [], { x: 0, y: 0, w: 100, h: 100 }), [1]);
+  assert.deepEqual(placeLabels([b(95, 0)], [], { x: 0, y: 0, w: 100, h: 100 }), []);
+  // touching edges do not overlap
+  assert.deepEqual(placeLabels([b(0, 0), b(10, 0)]), [0, 1]);
+});

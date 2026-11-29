@@ -141,7 +141,7 @@ export function SeverityBadge({ severity, className }: { severity: string; class
   return (
     <span
       className={cn(
-        "inline-flex items-center h-6 px-2.5 rounded-full font-mono text-[0.6875rem] font-semibold uppercase tracking-wide",
+        "inline-flex items-center justify-center h-6 xl:h-[1.625rem] min-w-12 xl:min-w-16 px-2.5 rounded-md font-mono text-[0.6875rem] font-semibold uppercase tracking-wide",
         SEVERITY_CLASS[s] ?? SEVERITY_CLASS.info,
         className,
       )}

@@ -14,6 +14,8 @@ export interface Frame {
 }
 
 export interface Threat {
+  /** Stored row id (DET-%04d); absent only when the sensor could not store it. */
+  id?: number;
   ts: number;
   rule: string;
   severity: string;

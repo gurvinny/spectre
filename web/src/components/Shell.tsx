@@ -326,7 +326,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <MobileHeader menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
         <main
           id="main"
-          className="flex-1 min-w-0 w-full max-w-[1600px] mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10"
+          className={cn(
+            "flex-1 min-w-0 w-full mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))]",
+            // The Command Center fills the screen edge to edge; other routes keep the reading width and scroll.
+            pathname === "/"
+              ? "xl:p-[var(--cc-margin)]"
+              : "max-w-[1600px] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10",
+          )}
         >
           {children}
         </main>
