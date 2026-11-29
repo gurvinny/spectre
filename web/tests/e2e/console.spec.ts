@@ -58,7 +58,7 @@ test("a page load shows the threats stored before it", async ({ page, context })
 
   await page.reload({ waitUntil: "domcontentloaded" });
   // Loaded from the store on connect, not only what is pushed after it.
-  const pill = page.getByText(/^\d+ recent$/);
+  const pill = page.getByText(/^\d+ recent detections?$/);
   await expect.poll(async () => parseInt((await pill.textContent()) ?? "0", 10),
     { timeout: 5_000 }).toBeGreaterThanOrEqual(stored);
 });

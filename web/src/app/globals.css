@@ -58,6 +58,19 @@
 }
 
 :root {
+  /* Command Center scale: every size tracks the smaller of width and height, so
+     the one-screen layout fits from 1280x720 to 2560x1440 (board 03 = 1440x960). */
+  --cc-margin: clamp(16px, min(1.95vw, 2.92vh), 44px);
+  --cc-gap: clamp(12px, min(1.25vw, 1.875vh), 26px);
+  --cc-pad: clamp(14px, min(1.67vw, 2.5vh), 34px);
+  --cc-h1: clamp(28px, min(3.05vw, 4.6vh), 62px);
+  --cc-h2: clamp(17px, min(1.53vw, 2.3vh), 30px);
+  --cc-h3: clamp(19px, min(1.8vw, 2.7vh), 36px);
+  --cc-kpi: clamp(24px, min(2.36vw, 3.54vh), 48px);
+  --cc-kpi-h: clamp(60px, min(5.56vw, 8.33vh), 116px);
+  --cc-control: clamp(32px, 4.17vh, 50px);
+  --cc-button: clamp(36px, 4.58vh, 54px);
+  --cc-kv: clamp(28px, 3.9vh, 50px);
   --glow-soft: color-mix(in oklab, var(--spectre-primary) 12%, transparent);
 }
 

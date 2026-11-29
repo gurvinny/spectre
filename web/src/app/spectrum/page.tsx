@@ -100,6 +100,7 @@ export default function SpectrumPage() {
           <RadarPPI
             aps={apData?.access_points ?? []}
             devices={devData?.devices ?? []}
+            frames={frames}
             threatIds={threatIds}
             height={360}
           />
