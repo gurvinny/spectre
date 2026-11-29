@@ -259,6 +259,13 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
     def threats(limit: int = 200, user: str = Depends(current_user)) -> dict:
         return {"threats": store.list_threats(_clamp(limit, 1000))}
 
+    @app.get("/api/threats/{threat_id}")
+    def threat(threat_id: int, user: str = Depends(current_user)) -> dict:
+        row = store.get_threat(threat_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such threat")
+        return {"threat": row}
+
     @app.get("/api/channels")
     def channels(user: str = Depends(current_user)) -> dict:
         ov = pipeline.overview()

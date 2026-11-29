@@ -3,6 +3,18 @@ TARGET = "spectre/store.py"
 TESTS = "tests/test_store.py"
 
 MUTATIONS = [
+    ("batch-drops-threat-ids",
+     "                ids.append(self._insert_threat(t, sent))\n",
+     "                self._insert_threat(t, sent)\n",
+     "test_batch_returns_threat_ids_and_get_threat_reads_one"),
+    ("get-threat-ignores-id",
+     '"SELECT * FROM threats WHERE id=?", (threat_id,)',
+     '"SELECT * FROM threats WHERE id>=? ORDER BY id LIMIT 1", (threat_id,)',
+     "test_batch_returns_threat_ids_and_get_threat_reads_one"),
+    ("get-threat-detail-raw",
+     '        d["detail"] = json.loads(d["detail"]) if d.get("detail") else {}\n        return d\n\n    def count_threats_since',
+     '        return d\n\n    def count_threats_since',
+     "test_batch_returns_threat_ids_and_get_threat_reads_one"),
     ("frames-oldest-first",
      'q += " ORDER BY id DESC LIMIT ?"; args.append(limit)',
      'q += " ORDER BY id ASC LIMIT ?"; args.append(limit)',

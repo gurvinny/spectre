@@ -441,7 +441,7 @@ All routes are under `/api` and require an authenticated session cookie, except 
 | `GET` | `/api/overview` | Sensor liveness, counters, headline stats |
 | `GET` | `/api/frames` | Rolling raw-frame window |
 | `GET` | `/api/devices` · `/api/access-points` | Inventory (`?scope=active\|archived\|all`) |
-| `GET` | `/api/threats` · `/api/summaries` · `/api/channels` | Detections, periodic rollups, channel use |
+| `GET` | `/api/threats` · `/api/threats/{id}` · `/api/summaries` · `/api/channels` | Detections (one by id), periodic rollups, channel use |
 | `GET` | `/api/search?q=` | Global FTS5 search across devices, APs and threats |
 | `GET` `PUT` | `/api/settings` | Live configuration |
 | `GET` `POST` `DELETE` | `/api/known-networks` | Evil-twin allowlist |
