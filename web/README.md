@@ -12,7 +12,7 @@ The SOC console — a spectrum-analyzer–styled dashboard over the sensor API.
 Two themes, **Light** and **Dark**. Dark keeps a pure black canvas, so idle pixels stay off on OLED
 screens, and lifts panels and borders far enough above it to read on LCD too. Teal marks primary actions
 and 2.4 GHz, violet 5 GHz; severity uses rose and amber, always written out beside the colour.
-`Space Grotesk` sets titles, `Inter Tight` the interface and `IBM Plex Mono` every identifier,
+`Space Grotesk` sets titles, `Inter` the interface and `IBM Plex Mono` every identifier,
 timestamp and RF value. The palette lives in `src/app/tokens.css`; `globals.css` maps it onto
 Tailwind's colour scale and keeps the older names as aliases for charts and the 3D view. Skins saved
 by beta builds (Phosphor, Amber, Ice, Nightvision) load as Dark.

@@ -10,7 +10,7 @@
  * separation instead of black-on-black contrast, and no large area is white.
  */
 html {
-  --spectre-font-ui: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+  --spectre-font-ui: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --spectre-font-display: var(--font-space-grotesk), var(--spectre-font-ui);
   --spectre-font-data: var(--font-plex-mono), ui-monospace, monospace;
 

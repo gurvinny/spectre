@@ -1,10 +1,10 @@
 /**
- * Root layout: loads the type system (Space Grotesk titles, Inter Tight UI,
+ * Root layout: loads the type system (Space Grotesk titles, Inter UI,
  * IBM Plex Mono data), applies the saved theme before paint, mounts the gate.
  * Author: gurvinny
  */
 import type { Metadata } from "next";
-import { Space_Grotesk, Inter_Tight, IBM_Plex_Mono } from "next/font/google";
+import { Space_Grotesk, Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthGate } from "@/components/AuthGate";
 import { ThemeProvider, themeBootstrap } from "@/components/ThemeProvider";
@@ -14,10 +14,10 @@ const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-space-grotesk",
 });
-const interTight = Inter_Tight({
+const inter = Inter({
   weight: ["300", "400", "500", "600"],
   subsets: ["latin"],
-  variable: "--font-inter-tight",
+  variable: "--font-inter",
 });
 const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
@@ -40,7 +40,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${spaceGrotesk.variable} ${interTight.variable} ${plexMono.variable}`}
+      className={`${spaceGrotesk.variable} ${inter.variable} ${plexMono.variable}`}
     >
       <head>
         {/* Apply the saved theme before first paint so there is no flash. */}

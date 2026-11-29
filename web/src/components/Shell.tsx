@@ -10,7 +10,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Radar, AudioLines, Orbit, Activity, Boxes, ShieldAlert, Cpu, Settings2, Search,
+  Radar, AudioLines, Orbit, Activity, Boxes, ShieldAlert, Cpu, Settings2, Settings, Search,
   Menu as MenuIcon, X, ChevronRight, Lock, Moon, Sun,
 } from "lucide-react";
 import { LiveProvider, useLive } from "@/components/LiveProvider";
@@ -34,6 +34,8 @@ const NAV_ALL = [
   { href: "/battlespace", label: "RF Battlespace", icon: Orbit, experimental: true },
 ];
 const NAV = visibleNav(NAV_ALL, EXPERIMENTAL);
+/** Desktop puts Settings behind the gear at the end of the header. */
+const DESKTOP_NAV = NAV.filter((n) => n.href !== "/settings");
 
 /** The bottom tab bar on narrow screens; everything else is in the menu. */
 const TABS = [
@@ -86,7 +88,7 @@ function DesktopHeader() {
         <SpectreLockup height={28} />
       </Link>
       <nav aria-label="Primary" className="flex items-center gap-1 min-w-0">
-        {NAV.map(({ href, label }) => {
+        {DESKTOP_NAV.map(({ href, label }) => {
           const active = isActive(pathname, href);
           return (
             <Link
@@ -118,6 +120,18 @@ function DesktopHeader() {
             <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
           </span>
         </button>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          title="Settings"
+          aria-current={isActive(pathname, "/settings") ? "page" : undefined}
+          className={cn(
+            "h-10 w-10 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border border-line transition-colors",
+            isActive(pathname, "/settings") ? "bg-primary-soft text-primary border-transparent" : "bg-field text-muted hover:text-text hover:border-line-strong",
+          )}
+        >
+          <Settings size={18} strokeWidth={2.5} aria-hidden="true" />
+        </Link>
       </div>
     </header>
   );

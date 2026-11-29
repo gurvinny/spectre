@@ -11,7 +11,7 @@ release names the firmware it ships.
   Dark keeps a pure black canvas for OLED screens.
 - New shell. Wide screens get a header with the full navigation. Narrower screens get a compact header,
   bottom tabs and a menu drawer, so the sidebar no longer squeezes content at phone width.
-- The original lockup artwork replaces the theme-tinted logo. New typefaces: Space Grotesk, Inter Tight
+- The original lockup artwork replaces the theme-tinted logo. New typefaces: Space Grotesk, Inter
   and IBM Plex Mono.
 - Border colour utilities now apply.
 - Closing search or the menu returns focus to the control that opened it.
