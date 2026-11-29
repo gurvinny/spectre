@@ -5,7 +5,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, CircleSlash } from "lucide-react";
+import { CircleCheck, CircleSlash } from "lucide-react";
 import type { Threat } from "@/lib/types";
 import { severityColor, fmtClock, timeAgo } from "@/lib/format";
 
@@ -39,7 +39,7 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
         <div className="flex items-center gap-2 shrink-0">
           {t.wazuh_sent !== undefined &&
             (t.wazuh_sent ? (
-              <CheckCircle2 size={13} className="text-phosphor-dim" aria-label="forwarded to Wazuh" />
+              <CircleCheck size={13} className="text-phosphor-dim" aria-label="forwarded to Wazuh" />
             ) : (
               <CircleSlash size={13} className="text-ink-mute" aria-label="not forwarded" />
             ))}
