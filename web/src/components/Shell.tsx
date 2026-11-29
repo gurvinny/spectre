@@ -68,11 +68,11 @@ function LinkPill() {
       role="status"
       aria-live="polite"
       className={cn(
-        "inline-flex items-center gap-2 h-8 px-2.5 sm:px-3 rounded-full font-mono text-xs font-medium tracking-wide whitespace-nowrap",
+        "inline-flex items-center gap-1.5 h-7 px-2.5 xl:px-3.5 rounded-[0.375rem] font-mono text-xs font-medium tracking-wide whitespace-nowrap",
         tone,
       )}
     >
-      <span className={cn("w-2 h-2 rounded-full bg-current max-[359px]:hidden", live && "armed-dot")} aria-hidden="true" />
+      <span className={cn("w-1.5 h-1.5 rounded-full bg-current max-[359px]:hidden", live && "armed-dot")} aria-hidden="true" />
       {label}
     </span>
   );
@@ -81,7 +81,7 @@ function LinkPill() {
 function DesktopHeader() {
   const pathname = usePathname();
   return (
-    <header className="hidden xl:flex sticky top-0 z-30 h-[var(--spectre-desktop-header-height)] items-center gap-8 px-[var(--spectre-gutter)] bg-surface border-b border-line">
+    <header className="hidden xl:flex sticky top-0 z-30 h-[var(--spectre-desktop-header-height)] items-center gap-8 px-[var(--spectre-gutter)] bg-chrome border-b border-line">
       <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
         <SpectreLockup height={28} />
       </Link>
@@ -94,7 +94,7 @@ function DesktopHeader() {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "h-10 inline-flex items-center px-3 rounded-[var(--spectre-control-radius)] text-[0.8125rem] font-medium whitespace-nowrap transition-colors",
+                "h-10 inline-flex items-center px-3 rounded-[var(--spectre-control-radius)] text-[0.8125rem] font-light whitespace-nowrap transition-colors",
                 active ? "bg-primary-soft text-primary" : "text-muted hover:text-text hover:bg-field",
               )}
             >
@@ -111,32 +111,41 @@ function DesktopHeader() {
           onClick={openSearch}
           className="h-10 w-48 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
         >
-          <Search size={16} aria-hidden="true" />
+          <Search size={16} strokeWidth={2.5} aria-hidden="true" />
           <span className="flex-1 text-left">Search</span>
-          <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">⌘K</kbd>
+          <span className="flex gap-1" aria-hidden="true">
+            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">⌘</kbd>
+            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
+          </span>
         </button>
       </div>
     </header>
   );
 }
 
-function MobileHeader() {
+function MobileHeader({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
+  const icon =
+    "h-11 w-11 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border-2 border-line bg-chrome text-text hover:bg-field";
   return (
-    <header className="xl:hidden sticky top-0 z-30 h-[var(--spectre-mobile-header-height)] flex items-center gap-1.5 px-4 bg-surface border-b border-line">
+    <header className="xl:hidden sticky top-0 z-30 h-[var(--spectre-mobile-header-height)] flex items-center gap-2 px-4 bg-chrome border-b border-line">
       <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
         <SpectreLockup height={22} />
       </Link>
+      <LinkPill />
       <div className="ml-auto flex items-center gap-1.5">
-        <LinkPill />
+        <button type="button" onClick={openSearch} aria-label="Search" className={icon}>
+          <Search size={20} strokeWidth={2.5} aria-hidden="true" />
+        </button>
         <button
           type="button"
-          onClick={openSearch}
-          aria-label="Search"
-          className="h-11 w-11 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border border-line bg-surface text-text hover:bg-field"
+          onClick={onMenu}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          aria-controls="spectre-menu"
+          className={icon}
         >
-          <Search size={18} aria-hidden="true" />
+          <MenuIcon size={20} strokeWidth={2.5} aria-hidden="true" />
         </button>
-        <ThemeSwitcher iconOnly />
       </div>
     </header>
   );
@@ -148,21 +157,21 @@ function TabBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void })
   const tab = "flex-1 flex items-center justify-center min-h-11 py-1.5";
   const face = (active: boolean) =>
     cn(
-      "flex flex-col items-center justify-center gap-0.5 min-w-16 px-3 py-1.5 rounded-[var(--spectre-control-radius)] text-[0.6875rem] font-medium transition-colors",
+      "flex flex-col items-center justify-center gap-0.5 min-w-[4.5rem] px-3 py-1.5 rounded-[var(--spectre-control-radius)] text-[0.6875rem] font-medium transition-colors",
       active ? "bg-primary-soft text-primary" : "text-muted hover:text-text",
     );
   return (
     <nav
       aria-label="Tabs"
       inert={menuOpen}
-      className="xl:hidden fixed inset-x-0 bottom-0 z-30 h-[var(--spectre-mobile-tab-bar-height)] flex items-stretch px-2 pb-[env(safe-area-inset-bottom)] bg-surface border-t border-line"
+      className="xl:hidden fixed inset-x-0 bottom-0 z-30 h-[var(--spectre-mobile-tab-bar-height)] flex items-stretch px-2 pb-[env(safe-area-inset-bottom)] bg-chrome border-t border-line"
     >
       {TABS.map(({ href, label, icon: Icon }) => {
         const active = !menuOpen && isActive(pathname, href);
         return (
           <Link key={href} href={href} aria-current={active ? "page" : undefined} className={tab}>
             <span className={face(active)}>
-              <Icon size={20} aria-hidden="true" />
+              <Icon size={20} strokeWidth={2.25} aria-hidden="true" />
               {label}
             </span>
           </Link>
@@ -176,7 +185,7 @@ function TabBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void })
         className={tab}
       >
         <span className={face(menuOpen || !onTab)}>
-          <MenuIcon size={20} aria-hidden="true" />
+          <MenuIcon size={20} strokeWidth={2.25} aria-hidden="true" />
           Menu
         </span>
       </button>
@@ -219,7 +228,7 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   if (!open) return null;
   const action =
-    "min-h-11 w-full flex items-center justify-between gap-3 px-4 rounded-[var(--spectre-control-radius)] border text-[0.9375rem] font-medium transition-colors";
+    "min-h-11 w-full flex items-center justify-between gap-3 px-4 rounded-[var(--spectre-control-radius)] border-2 text-[0.8125rem] font-semibold transition-colors";
   return (
     <div className="xl:hidden fixed inset-0 z-40">
       <button
@@ -235,22 +244,22 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="spectre-menu-title"
-        className="absolute inset-x-4 top-[calc(var(--spectre-mobile-header-height)+0.5rem)] max-h-[calc(100dvh-var(--spectre-mobile-header-height)-1rem)] overflow-y-auto panel p-4"
+        className="absolute inset-x-4 top-[calc(var(--spectre-mobile-header-height)+1.5rem)] max-h-[calc(100dvh-var(--spectre-mobile-header-height)-2rem)] overflow-y-auto bg-surface border-2 border-line rounded-[var(--spectre-panel-radius)] shadow-[var(--spectre-shadow)] p-4"
       >
         <div className="flex items-center justify-between mb-2">
-          <h2 id="spectre-menu-title" className="panel-head text-lg">Menu</h2>
+          <h2 id="spectre-menu-title" className="font-display text-[1.625rem] font-bold leading-tight text-text">Menu</h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--spectre-control-radius)] border border-line text-sm font-medium text-text hover:bg-field"
+            className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--spectre-control-radius)] border-2 border-line text-[0.8125rem] font-semibold text-text hover:bg-field"
           >
             <X size={16} aria-hidden="true" />
             Close
           </button>
         </div>
         <nav aria-label="All views">
-          <ul className="divide-y divide-line">
-            {NAV.map(({ href, label, icon: Icon, experimental }) => {
+          <ul className="divide-y-2 divide-line">
+            {NAV.map(({ href, label, experimental }) => {
               const active = isActive(pathname, href);
               return (
                 <li key={href}>
@@ -258,19 +267,15 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
                     href={href}
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "min-h-12 flex items-center gap-3 px-1 text-[0.9375rem] font-medium transition-colors",
-                      active ? "text-primary" : "text-text hover:text-primary",
-                    )}
+                    className="min-h-[3.125rem] flex items-center gap-3 px-2 text-[0.9375rem] font-normal text-text hover:text-primary transition-colors"
                   >
-                    <Icon size={18} aria-hidden="true" className={active ? "" : "text-muted"} />
                     <span className="flex-1">{label}</span>
                     {experimental && (
                       <span className="font-mono text-[0.6875rem] text-warning bg-warning-soft rounded-full px-2 py-0.5">
                         Experimental
                       </span>
                     )}
-                    <ChevronRight size={18} aria-hidden="true" className="text-muted" />
+                    <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" className="text-muted" />
                   </Link>
                 </li>
               );
@@ -280,11 +285,11 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
         <div className="flex flex-col gap-2 mt-3">
           <button type="button" onClick={() => setTheme(next)} className={cn(action, "border-line text-text hover:bg-field")}>
             Switch to {nextLabel}
-            <ThemeIcon size={18} aria-hidden="true" />
+            <ThemeIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           </button>
-          <button type="button" onClick={lockConsole} className={cn(action, "border-line text-critical hover:bg-high-soft")}>
+          <button type="button" onClick={lockConsole} className={cn(action, "border-line text-text hover:bg-field")}>
             Lock console
-            <Lock size={18} aria-hidden="true" />
+            <Lock size={18} strokeWidth={2.5} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -304,7 +309,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <LiveProvider>
       <div className="min-h-dvh flex flex-col" inert={menuOpen}>
         <DesktopHeader />
-        <MobileHeader />
+        <MobileHeader menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
         <main
           id="main"
           className="flex-1 min-w-0 w-full max-w-[1600px] mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10"

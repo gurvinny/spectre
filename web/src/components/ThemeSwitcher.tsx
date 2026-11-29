@@ -27,12 +27,12 @@ export function ThemeSwitcher({
       aria-label={`Switch to ${label} theme`}
       title={`Switch to ${label} theme`}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-[var(--spectre-control-radius)] border border-line bg-surface text-text text-sm font-medium hover:bg-field transition-colors",
+        "inline-flex items-center justify-center gap-1.5 rounded-[var(--spectre-control-radius)] border-2 border-line bg-chrome text-text text-[0.8125rem] font-medium hover:bg-field transition-colors",
         iconOnly ? "h-11 w-11" : "h-10 px-3.5",
         className,
       )}
     >
-      <Icon size={16} aria-hidden="true" />
+      <Icon size={16} strokeWidth={2.5} aria-hidden="true" />
       {!iconOnly && <span>{label}</span>}
     </button>
   );

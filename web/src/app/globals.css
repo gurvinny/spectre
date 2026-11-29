@@ -13,6 +13,7 @@
   /* ── approved palette ── */
   --color-canvas: var(--spectre-canvas);
   --color-surface: var(--spectre-surface);
+  --color-chrome: var(--spectre-chrome);
   --color-field: var(--spectre-field);
   --color-line: var(--spectre-border);
   --color-line-strong: var(--spectre-border-strong);
@@ -77,7 +78,8 @@
   }
 }
 
-/* ── shared primitives ── */
+/* ── shared primitives (component layer, so utilities can override them) ── */
+@layer components {
 .panel {
   background: var(--spectre-surface);
   border: 1px solid var(--spectre-border);
@@ -103,6 +105,8 @@
 
 .hairline {
   border-top: 1px solid var(--spectre-border);
+}
+
 }
 
 /* live indicator */
@@ -166,6 +170,7 @@
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--spectre-border-strong); }
 
+@layer components {
 /* data tables */
 .data-table { width: 100%; border-collapse: collapse; font-family: var(--spectre-font-data); font-size: 0.8125rem; }
 .data-table th {
@@ -190,6 +195,8 @@
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr { transition: background 0.12s ease; }
 .data-table tbody tr:hover { background: var(--spectre-field); }
+
+}
 
 :focus-visible {
   outline: 2px solid var(--spectre-primary);
