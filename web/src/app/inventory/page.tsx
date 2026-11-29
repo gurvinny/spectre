@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { Search, ShieldCheck, ShieldPlus, Bell, BellOff } from "lucide-react";
 import { usePoll } from "@/hooks/usePoll";
 import { api } from "@/lib/api";
-import { Panel, Pill, Empty, SectionHeader } from "@/components/ui";
+import { Panel, Pill, Empty, Screen, SectionHeader } from "@/components/ui";
 import { rssiColor, timeAgo, compact, bandColor } from "@/lib/format";
 import type { AccessPoint, Device } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -54,8 +54,8 @@ function Inventory() {
   const devCount = devData?.devices.length ?? 0;
 
   return (
-    <div className="flex flex-col gap-3 max-w-[1500px] mx-auto">
-      <SectionHeader index="▤ INV" title="Inventory" sub="airspace assets" />
+    <Screen>
+      <SectionHeader title="Inventory" sub="Airspace assets" />
 
       <div className="flex items-center gap-2 flex-wrap">
         <Seg active={tab === "aps"} onClick={() => setTab("aps")} label="Access points" count={apCount} />
@@ -89,7 +89,7 @@ function Inventory() {
           initialQ={initialQ}
         />
       )}
-    </div>
+    </Screen>
   );
 }
 
@@ -123,7 +123,7 @@ function Seg({
 
 function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
-    <label className="ml-auto flex items-center gap-2 bg-scope-panel border border-scope-line rounded-sm px-2.5 py-1.5">
+    <label className="w-full sm:w-auto sm:ml-auto flex items-center gap-2 bg-scope-panel border border-scope-line rounded-sm px-2.5 py-1.5">
       <Search size={13} className="text-ink-mute" />
       <input
         value={value}
@@ -165,12 +165,12 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
 
   return (
     <>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Pill>{rows.length} APs</Pill>
         <Pill color="var(--color-phosphor)">{known} trusted</Pill>
         <SearchBox value={q} onChange={setQ} placeholder="filter bssid / ssid" />
       </div>
-      <Panel bodyClassName="p-0 max-h-[calc(100vh-14rem)] overflow-auto">
+      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No access points in this scope.</Empty>
         ) : (
@@ -258,12 +258,12 @@ function DeviceTable({
 
   return (
     <>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Pill>{rows.length} stations</Pill>
         {mutedSet.size > 0 && <Pill color="var(--color-ink-mute)">{mutedSet.size} muted</Pill>}
         <SearchBox value={q} onChange={setQ} placeholder="filter mac / ssid" />
       </div>
-      <Panel bodyClassName="p-0 max-h-[calc(100vh-14rem)] overflow-auto">
+      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No client devices in this scope.</Empty>
         ) : (

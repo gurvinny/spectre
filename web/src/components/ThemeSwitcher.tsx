@@ -12,9 +12,11 @@ import { cn } from "@/lib/utils";
 export function ThemeSwitcher({
   className,
   iconOnly = false,
+  iconSize = 16,
 }: {
   className?: string;
   iconOnly?: boolean;
+  iconSize?: number;
 }) {
   const { theme, setTheme } = useTheme();
   const next = otherTheme(theme);
@@ -32,7 +34,7 @@ export function ThemeSwitcher({
         className,
       )}
     >
-      <Icon size={16} strokeWidth={2.5} aria-hidden="true" />
+      <Icon size={iconSize} strokeWidth={2.5} aria-hidden="true" />
       {!iconOnly && <span>{label}</span>}
     </button>
   );
