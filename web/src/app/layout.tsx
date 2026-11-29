@@ -15,7 +15,7 @@ const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
 });
 const interTight = Inter_Tight({
-  weight: ["400", "500", "600"],
+  weight: ["300", "400", "500", "600"],
   subsets: ["latin"],
   variable: "--font-inter-tight",
 });

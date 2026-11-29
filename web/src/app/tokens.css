@@ -47,7 +47,8 @@ html[data-theme="light"] {
   --spectre-info: #355f99;
   --spectre-band-24: var(--spectre-primary);
   --spectre-band-5: #644cb0;
-  --spectre-scrim: rgb(20 42 53 / 0.38);
+  --spectre-chrome: #ffffff;
+  --spectre-scrim: rgb(176 189 196 / 0.94);
   --spectre-shadow: 0 1px 2px rgb(20 42 53 / 0.06), 0 8px 24px -16px rgb(20 42 53 / 0.18);
 }
 
@@ -72,6 +73,7 @@ html[data-theme="dark"] {
   --spectre-info: #a6caff;
   --spectre-band-24: var(--spectre-primary);
   --spectre-band-5: #baa9ff;
-  --spectre-scrim: rgb(0 0 0 / 0.72);
+  --spectre-chrome: #000000;
+  --spectre-scrim: rgb(0 0 0 / 0.96);
   --spectre-shadow: none;
 }
