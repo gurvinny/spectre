@@ -4,7 +4,7 @@ TESTS = "tests/test_store_concurrency.py"
 
 MUTATIONS = [
     ("threat-written-on-the-loop",
-     "self._threat_buffer.append((t, sent))",
+     "self._threat_buffer.append((t, sent, pub))",
      "self.store.insert_threat(t, wazuh_sent=sent)",
      "test_ingest_and_lifecycle_lines_return_while_the_lock_is_held"),
     ("board-event-written-on-the-loop",

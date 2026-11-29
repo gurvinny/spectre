@@ -62,7 +62,9 @@ class Pipeline:
         self._frame_buffer: list[Event] = []          # pending DB writes
         self._board_buffer: list[dict] = []
         self._ap_info_buffer: list[dict] = []
-        self._threat_buffer: list[tuple[Threat, bool]] = []
+        # (threat, forwarded, public copy): the copy is streamed once the
+        # store has given the row its id, so every live threat carries one.
+        self._threat_buffer: list[tuple[Threat, bool, dict]] = []
         self._devices: dict[str, dict] = {}
         self._aps: dict[str, dict] = {}
         self._dirty_devices: set[str] = set()
@@ -246,10 +248,9 @@ class Pipeline:
         self._threat_cooldown[t.dedupe_key] = t.ts
 
         sent = self.wazuh.send_threat(t)
-        self._threat_buffer.append((t, sent))
         pub = t.to_public()
         pub["wazuh_sent"] = sent
-        self._threat_batch.append(pub)
+        self._threat_buffer.append((t, sent, pub))
         log.warning("THREAT %s [%s] %s", t.severity.upper(), t.rule, t.title)
 
     # ── background tasks ──────────────────────────────────────────────
@@ -287,17 +288,30 @@ class Pipeline:
         self._ap_info_buffer, self._threat_buffer = [], []
         return pending
 
-    def _write_pending(self, pending: tuple) -> None:
+    def _write_pending(self, pending: tuple) -> Optional[list[int]]:
+        """Write one flush; returns the new threat row ids, or None if it failed."""
+        frames, board_events, ap_infos, threats = pending
         try:
-            self.store.write_batch(*pending)
+            return self.store.write_batch(frames, board_events, ap_infos,
+                                          [(t, sent) for t, sent, _ in threats])
         except Exception:  # noqa: BLE001 - never let a write kill the loop
             log.exception("ingest flush failed")
+            return None
+
+    def _stream_threats(self, pending: tuple, ids: Optional[list[int]]) -> None:
+        """Queue the flushed threats for the live feed, each with its row id.
+        A failed write still streams them, without an id. Runs on the loop."""
+        threats = pending[3]
+        for i, (_, _, pub) in enumerate(threats):
+            if ids is not None and i < len(ids):
+                pub["id"] = ids[i]
+            self._threat_batch.append(pub)
 
     def flush(self) -> None:
         """Write everything pending now, on the calling thread (shutdown, tests)."""
         pending = self._take_pending()
         if pending:
-            self._write_pending(pending)
+            self._stream_threats(pending, self._write_pending(pending))
 
     async def _off_loop(self, fn, *args):
         """Run a store write in a worker thread. Shielded, so cancelling the
@@ -312,7 +326,8 @@ class Pipeline:
             await asyncio.sleep(self.flush_seconds)
             pending = self._take_pending()
             if pending:
-                await self._off_loop(self._write_pending, pending)
+                ids = await self._off_loop(self._write_pending, pending)
+                self._stream_threats(pending, ids)
 
     async def _loop_flush_inventory(self) -> None:
         while True:

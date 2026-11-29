@@ -3,6 +3,10 @@ TARGET = "spectre/api.py"
 TESTS = "tests/test_api.py"
 
 MUTATIONS = [
+    ("threat-by-id-never-404",
+     '            raise HTTPException(status_code=404, detail="no such threat")',
+     '            return {"threat": None}',
+     "test_one_threat_by_id"),
     ("session-not-checked",
      "            sess = store.get_session(token)\n            if sess:\n                return sess[\"username\"]\n",
      "            return ADMIN\n",
