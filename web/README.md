@@ -9,16 +9,21 @@ The SOC console — a spectrum-analyzer–styled dashboard over the sensor API.
 
 ## Design language
 
-RF test-equipment aesthetic: phosphor-teal signal on scope-black, `Chakra Petch` display,
-`IBM Plex Sans` UI, `IBM Plex Mono` for all data (MACs, frames, JSON — the idiom the firmware
-speaks). The signature is the live **SPECTRE console banner** and the channel-utilization
-**spectrum sweep**.
+Two themes, **Light** and **Dark**. Dark keeps a pure black canvas, so idle pixels stay off on OLED
+screens, and lifts panels and borders far enough above it to read on LCD too. Teal marks primary actions
+and 2.4 GHz, violet 5 GHz; severity uses rose and amber, always written out beside the colour.
+`Space Grotesk` sets titles, `Inter` the interface and `IBM Plex Mono` every identifier,
+timestamp and RF value. The palette lives in `src/app/tokens.css`; `globals.css` maps it onto
+Tailwind's colour scale and keeps the older names as aliases for charts and the 3D view. Skins saved
+by beta builds (Phosphor, Amber, Ice, Nightvision) load as Dark.
 
-The logo is the **PEAK mark**: a spectrum trace with one channel peak and the threat as the red point on top.
-In the console it is drawn inline (`components/SpectreMark.tsx`) from the theme variables, so it takes the
-active skin's colour. The favicon set (`app/favicon.ico` with 16/32/48 px frames, `app/icon.svg`,
-`app/apple-icon.png`, and `public/icon-192.png` / `icon-512.png` for `app/manifest.ts`) uses the default
-Phosphor skin. The source SVGs live in `docs/assets/`.
+The logo is the **PEAK mark**: a spectrum trace with one channel peak and the threat as the red point on
+top. The console draws the original lockup artwork from `public/brand/` (copied from `docs/assets/`), one
+file per theme. The favicon set (`app/favicon.ico` with 16/32/48 px frames, `app/icon.svg`,
+`app/apple-icon.png`, and `public/icon-192.png` / `icon-512.png` for `app/manifest.ts`) is unchanged.
+
+Wide screens get a header with the full navigation. Narrower screens get a compact header, a bottom
+tab bar (Overview, Spectrum, Threats, Menu) and a menu drawer for the rest.
 
 ## Pages
 
@@ -41,9 +46,7 @@ One shared WebSocket (`LiveProvider`) feeds the whole app; REST polling backs th
 ## Charts and 3D
 
 Charts go through a thin `components/viz/Chart.tsx` wrapper over ECharts core; `lib/echartsTheme.ts`
-resolves CSS-variable tokens to hex so charts re-tint when the theme changes. Four dark skins
-(Phosphor, Amber, Ice, Nightvision) swap only the accent — severity and status colours stay
-semantic.
+resolves CSS-variable tokens to hex so charts re-tint when the theme changes.
 
 The `/battlespace` route is a `dynamic(..., { ssr: false })` import, so the `three` /
 react-three-fiber dependencies stay isolated to that one route and never enter the shared bundle.
