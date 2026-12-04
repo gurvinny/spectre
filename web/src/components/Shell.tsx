@@ -11,17 +11,15 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Radar, AudioLines, Orbit, Activity, Boxes, ShieldAlert, Cpu, Settings2, Settings, Search,
-  Menu as MenuIcon, X, ChevronRight, Lock, Moon, Sun,
+  Menu as MenuIcon, X, ChevronRight, Lock,
 } from "lucide-react";
 import { LiveProvider, useLive } from "@/components/LiveProvider";
 import { SpectreLockup } from "@/components/SpectreMark";
-import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { CommandPalette, OPEN_SEARCH_EVENT } from "@/components/CommandPalette";
-import { useTheme } from "@/components/ThemeProvider";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { EXPERIMENTAL, visibleNav } from "@/lib/flags";
-import { THEMES, otherTheme } from "@/lib/theme";
+import { useModKey } from "@/hooks/useModKey";
 
 const NAV_ALL = [
   { href: "/", label: "Command Center", icon: Radar },
@@ -82,6 +80,7 @@ function LinkPill() {
 
 function DesktopHeader() {
   const pathname = usePathname();
+  const modKey = useModKey();
   return (
     <header className="hidden xl:flex sticky top-0 z-30 h-[var(--spectre-desktop-header-height)] items-center gap-8 px-[var(--spectre-gutter)] bg-chrome border-b border-line">
       <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
@@ -107,16 +106,15 @@ function DesktopHeader() {
       </nav>
       <div className="ml-auto flex items-center gap-3">
         <LinkPill />
-        <ThemeSwitcher />
         <button
           type="button"
           onClick={openSearch}
-          className="h-10 w-48 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
+          className="h-10 w-[clamp(12rem,calc(100vw-64rem),28rem)] shrink min-w-0 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
         >
           <Search size={16} strokeWidth={2.5} aria-hidden="true" />
-          <span className="flex-1 text-left">Search</span>
+          <span className="flex-1 text-left truncate">Search devices, networks, detections</span>
           <span className="flex gap-1" aria-hidden="true">
-            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">⌘</kbd>
+            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">{modKey}</kbd>
             <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
           </span>
         </button>
@@ -209,11 +207,7 @@ function TabBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void })
 
 function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
   const panel = useRef<HTMLDivElement>(null);
-  const next = otherTheme(theme);
-  const nextLabel = THEMES.find((t) => t.id === next)!.label;
-  const ThemeIcon = next === "dark" ? Moon : Sun;
 
   useEffect(() => {
     if (!open) return;
@@ -297,10 +291,6 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           </ul>
         </nav>
         <div className="flex flex-col gap-2 mt-3">
-          <button type="button" onClick={() => setTheme(next)} className={cn(action, "border-line text-text hover:bg-field")}>
-            Switch to {nextLabel}
-            <ThemeIcon size={18} strokeWidth={2.5} aria-hidden="true" />
-          </button>
           <button type="button" onClick={lockConsole} className={cn(action, "border-line text-text hover:bg-field")}>
             Lock console
             <Lock size={18} strokeWidth={2.5} aria-hidden="true" />
@@ -328,10 +318,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           id="main"
           className={cn(
             "flex-1 min-w-0 w-full mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))]",
-            // The Command Center fills the screen edge to edge; other routes keep the reading width and scroll.
-            pathname === "/"
-              ? "xl:p-[var(--cc-margin)]"
-              : "max-w-[1600px] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10",
+                        // Every view fills the screen edge to edge at desktop width; the deferred
+            // battlespace keeps its old scrolling layout.
+            pathname.startsWith("/battlespace")
+              ? "max-w-[1600px] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10"
+              : "xl:p-[var(--cc-margin)] xl:max-w-[calc(var(--stage-w)+2*var(--cc-margin))]",
           )}
         >
           {children}

@@ -9,6 +9,7 @@
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 import { useCountUp, useFlashOnChange } from "@/hooks/useReactive";
+import { useElementSize } from "@/hooks/useElementSize";
 
 export function Panel({
   title,
@@ -265,6 +266,46 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return (
     <div className="h-full min-h-32 grid place-items-center text-center">
       <p className="text-sm text-muted max-w-xs leading-relaxed">{children}</p>
+    </div>
+  );
+}
+
+/**
+ * One-screen page body. At desktop width (xl) the page fills the viewport under
+ * the header and never scrolls; panels share the height and long lists scroll
+ * inside their own panel. Below xl the page stacks and scrolls as usual.
+ */
+export function Screen({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-4 w-full xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:min-h-0 xl:gap-[var(--cc-gap)]",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Measures the space it is given and hands its height to a fixed-height chart.
+ * Give it a fixed height for narrow screens and let it flex at xl.
+ */
+export function Fill({
+  className,
+  min = 80,
+  children,
+}: {
+  className?: string;
+  min?: number;
+  children: (height: number) => React.ReactNode;
+}) {
+  const [ref, size] = useElementSize<HTMLDivElement>();
+  const h = Math.max(min, Math.floor(size.height));
+  return (
+    <div ref={ref} className={cn("min-h-0 w-full", className)}>
+      {size.height > 0 && children(h)}
     </div>
   );
 }

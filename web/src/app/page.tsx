@@ -8,11 +8,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useLive } from "@/components/LiveProvider";
 import { usePoll } from "@/hooks/usePoll";
 import { useElementSize } from "@/hooks/useElementSize";
+import { useLiveCount } from "@/hooks/useLiveCount";
+import { TICK_MS, useFrameTicker, type TickFrame } from "@/hooks/useFrameTicker";
 import { ChannelSpectrum } from "@/components/command/ChannelSpectrum";
 import { RadarPPI } from "@/components/viz/RadarPPI";
 import { Pill, SeverityBadge } from "@/components/ui";
@@ -43,6 +45,9 @@ function useMedia(query: string): boolean {
   }, [query]);
   return hit;
 }
+
+/** The viewport height at which the one-screen stage stops growing (1040px stage + header + margins). */
+const STAGE_VH = 1040 + 72 + 60;
 
 function useViewportHeight(): number {
   const [h, setH] = useState(900);
@@ -248,7 +253,10 @@ function SelectedDetection({ t }: { t: Threat | null }) {
         <p className="text-sm text-muted my-auto">No detections in this window. Airspace nominal.</p>
       ) : (
         <div className="flex flex-col flex-1 min-h-0">
-          <h3 className="font-display font-semibold text-text text-[1.375rem] xl:text-[length:var(--cc-h3)] leading-tight tracking-[-0.01em] max-xl:line-clamp-2 xl:truncate">
+          <h3
+            title={t.title}
+            className="font-display font-semibold text-text text-[1.25rem] xl:text-[length:calc(var(--cc-h3)*0.8)] leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
+          >
             {t.title}
           </h3>
           <p className="text-[0.8125rem] text-muted mt-1 truncate xl:[@media(max-height:800px)]:hidden">{t.ssid || t.rule}</p>
@@ -279,7 +287,39 @@ function SelectedDetection({ t }: { t: Threat | null }) {
   );
 }
 
-function FramesTable({ rows, rowH }: { rows: Frame[]; rowH: number }) {
+/**
+ * When new frames land on top, slide the rows already shown down by the height
+ * of what arrived, so the list scrolls like a live capture instead of jumping.
+ */
+function useSlideIn<T extends HTMLElement>(rows: TickFrame[], animate: boolean) {
+  const ref = useRef<T>(null);
+  const first = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const prev = first.current;
+    first.current = rows[0]?.seq ?? null;
+    if (!el || !animate || prev == null) return;
+    const k = rows.findIndex((r) => r.seq === prev);
+    if (k <= 0) return;
+    const kids = Array.from(el.children) as HTMLElement[];
+    const shift = kids.slice(0, k).reduce((h, c) => h + c.getBoundingClientRect().height, 0);
+    if (!shift) return;
+    el.animate([{ transform: `translateY(-${shift}px)` }, { transform: "translateY(0)" }], {
+      duration: TICK_MS * 0.95,
+      easing: "cubic-bezier(.2,.7,.3,1)",
+    });
+  }, [rows, animate]);
+  return ref;
+}
+
+/** Row-entry colour: deauth/disassoc read as alerts, the rest take their band. */
+function entryTint(f: Frame): string {
+  if (f.type === "DEAUTH" || f.type === "DISASSOC") return "var(--spectre-high)";
+  return f.band.startsWith("5") ? "var(--spectre-band-5)" : "var(--spectre-band-24)";
+}
+
+function FramesTable({ rows, rowH, animate }: { rows: TickFrame[]; rowH: number; animate: boolean }) {
+  const body = useSlideIn<HTMLTableSectionElement>(rows, animate);
   return (
     <table className="w-full table-fixed border-collapse font-mono text-xs">
       <colgroup>
@@ -290,7 +330,7 @@ function FramesTable({ rows, rowH }: { rows: Frame[]; rowH: number }) {
         <col className="w-[2.75rem]" />
         <col />
       </colgroup>
-      <thead>
+      <thead className="relative z-10 bg-[var(--spectre-surface)]">
         <tr>
           <th scope="col" className={th}>Time</th>
           <th scope="col" className={th}>Band</th>
@@ -300,11 +340,15 @@ function FramesTable({ rows, rowH }: { rows: Frame[]; rowH: number }) {
           <th scope="col" className={th}>Network / device</th>
         </tr>
       </thead>
-      <tbody>
-        {rows.map((f, i) => {
+      <tbody ref={body}>
+        {rows.map((f) => {
           const five = f.band.startsWith("5");
           return (
-            <tr key={`${f.ts}-${i}`} style={{ height: rowH }} className="border-t border-line">
+            <tr
+              key={f.seq}
+              style={{ height: rowH, ["--frame-tint" as string]: entryTint(f) }}
+              className={cn("border-t border-line", animate && "frame-in")}
+            >
               <td className="pr-2 text-muted tabular-nums whitespace-nowrap">{fmtClock(f.ts)}</td>
               <td className={cn("px-2 whitespace-nowrap", five ? "text-band5" : "text-band24")}>{fmtBand(f.band) ?? "—"}</td>
               <td className="px-2 text-muted tabular-nums">{f.ch != null ? fmtChannel(f.ch) : "—"}</td>
@@ -327,11 +371,16 @@ function frameColorText(type: string): string {
   return "var(--spectre-text)";
 }
 
-function FramesList({ rows }: { rows: Frame[] }) {
+function FramesList({ rows, animate }: { rows: TickFrame[]; animate: boolean }) {
+  const list = useSlideIn<HTMLUListElement>(rows, animate);
   return (
-    <ul className="flex flex-col">
-      {rows.map((f, i) => (
-        <li key={`${f.ts}-${i}`} className="border-t border-line first:border-t-0 py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5">
+    <ul ref={list} className="flex flex-col">
+      {rows.map((f) => (
+        <li
+          key={f.seq}
+          style={{ ["--frame-tint" as string]: entryTint(f) }}
+          className={cn("border-t border-line first:border-t-0 py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
+        >
           <span className="text-[0.8125rem] font-semibold text-text truncate">{f.ssid || f.src || "—"}</span>
           <span className="text-xs text-muted">{f.type.charAt(0) + f.type.slice(1).toLowerCase().replace("_", " ")}</span>
           <span className="font-mono text-[0.6875rem] text-muted truncate">
@@ -357,7 +406,8 @@ export default function CommandCenterPage() {
   const { overview, threats, frames } = useLive();
   const desktop = useMedia("(min-width: 1280px)");
   const tablet = useMedia("(min-width: 768px)");
-  const vh = useViewportHeight();
+  // Row heights scale with the screen up to the stage height (see --stage-h).
+  const vh = Math.min(useViewportHeight(), STAGE_VH);
 
   const [windowSec, setWindowSec] = useState<WindowValue>("3600");
   const [severity, setSeverity] = useState<SeverityFilter>("all");
@@ -397,13 +447,16 @@ export default function CommandCenterPage() {
   const frameRowH = Math.round(clamp(22, vh * 0.03, 34));
   const [queueRef, queueFit] = useFit(queueRowH, 28, desktop, tablet ? 6 : 3);
   const [framesRef, framesFit] = useFit(frameRowH, 26, desktop, tablet ? 8 : 4);
+  const motion = !useMedia("(prefers-reduced-motion: reduce)");
+  const ticker = useFrameTicker(frames, framesFit, motion);
   const queueRows = queue.slice(0, Math.max(1, queueFit));
 
   const fps = overview?.fps ?? 0;
+  const framesShown = useLiveCount(overview?.total_frames ?? 0, fps);
 
   return (
     <div
-      className="cc flex flex-col gap-4 xl:grid xl:h-[calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)] w-full"
+      className="cc flex flex-col gap-4 xl:grid xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)] w-full"
     >
       {/* title block */}
       <div className="xl:col-span-12 flex flex-col gap-3.5 md:flex-row md:items-end md:justify-between">
@@ -427,7 +480,7 @@ export default function CommandCenterPage() {
         aria-label="Key metrics"
         className="panel xl:col-span-12 grid grid-cols-2 md:grid-cols-4 xl:h-[var(--cc-kpi-h)] [&>*]:border-line max-md:[&>*:nth-child(odd)]:border-r max-md:[&>*:nth-child(-n+2)]:border-b md:[&>*:not(:last-child)]:border-r"
       >
-        <Kpi label="Frames captured" value={overview?.total_frames ?? 0} sub={`${fps.toFixed(0)} frames / sec`} short={`${fps.toFixed(0)} fps`} />
+        <Kpi label="Frames captured" value={framesShown} sub={`${fps.toFixed(0)} frames / sec`} short={`${fps.toFixed(0)} fps`} />
         <Kpi label="Devices seen" value={overview?.devices ?? 0} sub={`${overview?.top_talkers.length ?? 0} active talkers`} short={`${overview?.top_talkers.length ?? 0} active`} />
         <Kpi label="Access points" value={overview?.access_points ?? 0} sub={`${overview?.known_aps ?? 0} trusted`} short={`${overview?.known_aps ?? 0} trusted`} />
         <Kpi
@@ -474,16 +527,16 @@ export default function CommandCenterPage() {
         title="Recent frames"
         labelledBy="cc-frames"
         sub="Live capture"
-        right={<Pill color="var(--spectre-primary)" filled>● LIVE</Pill>}
+        right={<Pill color="var(--spectre-primary)" filled><span className="armed-dot">●</span> LIVE</Pill>}
         className="order-last xl:order-none xl:col-span-5"
       >
         <div ref={framesRef} className="xl:flex-1 xl:min-h-0 overflow-hidden">
           {!frames.length ? (
             <p className="font-mono text-xs text-muted py-6">awaiting frames…</p>
           ) : desktop || tablet ? (
-            <FramesTable rows={frames.slice(0, framesFit)} rowH={desktop ? frameRowH : 32} />
+            <FramesTable rows={ticker} rowH={desktop ? frameRowH : 32} animate={motion} />
           ) : (
-            <FramesList rows={frames.slice(0, framesFit)} />
+            <FramesList rows={ticker} animate={motion} />
           )}
         </div>
       </CcPanel>
