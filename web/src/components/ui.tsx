@@ -279,7 +279,7 @@ export function Screen({ className, children }: { className?: string; children: 
   return (
     <div
       className={cn(
-        "flex flex-col gap-4 w-full xl:h-[calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin))] xl:min-h-0 xl:gap-[var(--cc-gap)]",
+        "flex flex-col gap-4 w-full xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:min-h-0 xl:gap-[var(--cc-gap)]",
         className,
       )}
     >

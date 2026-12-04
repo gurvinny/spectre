@@ -4,7 +4,7 @@
  */
 
 /** How often a tick releases queued frames into view, in ms. */
-export const TICK_MS = 90;
+export const TICK_MS = 170;
 /** A batch is spread over about this many ticks. */
 export const SPREAD_TICKS = 6;
 

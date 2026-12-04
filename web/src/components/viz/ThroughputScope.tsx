@@ -29,7 +29,7 @@ export function ThroughputScope({
 
   const build = (p: Parameters<typeof chartBase>[0]): EChartsCoreOption => ({
     ...chartBase(p),
-    grid: { top: 14, right: 14, bottom: 24, left: 40, containLabel: true },
+    grid: { top: 14, right: 30, bottom: 8, left: 8, containLabel: true },
     xAxis: {
       type: "category",
       data: data.map((d) => fmtClock(d.ts)),

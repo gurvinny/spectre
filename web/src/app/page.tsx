@@ -13,6 +13,7 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useLive } from "@/components/LiveProvider";
 import { usePoll } from "@/hooks/usePoll";
 import { useElementSize } from "@/hooks/useElementSize";
+import { useLiveCount } from "@/hooks/useLiveCount";
 import { TICK_MS, useFrameTicker, type TickFrame } from "@/hooks/useFrameTicker";
 import { ChannelSpectrum } from "@/components/command/ChannelSpectrum";
 import { RadarPPI } from "@/components/viz/RadarPPI";
@@ -44,6 +45,9 @@ function useMedia(query: string): boolean {
   }, [query]);
   return hit;
 }
+
+/** The viewport height at which the one-screen stage stops growing (1040px stage + header + margins). */
+const STAGE_VH = 1040 + 72 + 60;
 
 function useViewportHeight(): number {
   const [h, setH] = useState(900);
@@ -249,7 +253,10 @@ function SelectedDetection({ t }: { t: Threat | null }) {
         <p className="text-sm text-muted my-auto">No detections in this window. Airspace nominal.</p>
       ) : (
         <div className="flex flex-col flex-1 min-h-0">
-          <h3 className="font-display font-semibold text-text text-[1.375rem] xl:text-[length:var(--cc-h3)] leading-tight tracking-[-0.01em] max-xl:line-clamp-2 xl:truncate">
+          <h3
+            title={t.title}
+            className="font-display font-semibold text-text text-[1.25rem] xl:text-[length:calc(var(--cc-h3)*0.8)] leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
+          >
             {t.title}
           </h3>
           <p className="text-[0.8125rem] text-muted mt-1 truncate xl:[@media(max-height:800px)]:hidden">{t.ssid || t.rule}</p>
@@ -399,7 +406,8 @@ export default function CommandCenterPage() {
   const { overview, threats, frames } = useLive();
   const desktop = useMedia("(min-width: 1280px)");
   const tablet = useMedia("(min-width: 768px)");
-  const vh = useViewportHeight();
+  // Row heights scale with the screen up to the stage height (see --stage-h).
+  const vh = Math.min(useViewportHeight(), STAGE_VH);
 
   const [windowSec, setWindowSec] = useState<WindowValue>("3600");
   const [severity, setSeverity] = useState<SeverityFilter>("all");
@@ -444,10 +452,11 @@ export default function CommandCenterPage() {
   const queueRows = queue.slice(0, Math.max(1, queueFit));
 
   const fps = overview?.fps ?? 0;
+  const framesShown = useLiveCount(overview?.total_frames ?? 0, fps);
 
   return (
     <div
-      className="cc flex flex-col gap-4 xl:grid xl:h-[calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)] w-full"
+      className="cc flex flex-col gap-4 xl:grid xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)] w-full"
     >
       {/* title block */}
       <div className="xl:col-span-12 flex flex-col gap-3.5 md:flex-row md:items-end md:justify-between">
@@ -471,7 +480,7 @@ export default function CommandCenterPage() {
         aria-label="Key metrics"
         className="panel xl:col-span-12 grid grid-cols-2 md:grid-cols-4 xl:h-[var(--cc-kpi-h)] [&>*]:border-line max-md:[&>*:nth-child(odd)]:border-r max-md:[&>*:nth-child(-n+2)]:border-b md:[&>*:not(:last-child)]:border-r"
       >
-        <Kpi label="Frames captured" value={overview?.total_frames ?? 0} sub={`${fps.toFixed(0)} frames / sec`} short={`${fps.toFixed(0)} fps`} />
+        <Kpi label="Frames captured" value={framesShown} sub={`${fps.toFixed(0)} frames / sec`} short={`${fps.toFixed(0)} fps`} />
         <Kpi label="Devices seen" value={overview?.devices ?? 0} sub={`${overview?.top_talkers.length ?? 0} active talkers`} short={`${overview?.top_talkers.length ?? 0} active`} />
         <Kpi label="Access points" value={overview?.access_points ?? 0} sub={`${overview?.known_aps ?? 0} trusted`} short={`${overview?.known_aps ?? 0} trusted`} />
         <Kpi

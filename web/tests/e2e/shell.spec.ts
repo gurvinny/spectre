@@ -21,13 +21,13 @@ test.beforeEach(async ({ context }) => {
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem("spectre-theme"));
 
-test("the theme toggle persists across a reload", async ({ page }) => {
+test("the theme choice in Settings persists across a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  const header = page.locator("header").first();
-  await expect(header.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  await page.goto("/settings#appearance");
+  const group = page.getByRole("radiogroup", { name: "Theme" });
+  await expect(group).toBeVisible();
   const before = await theme(page);
-  await header.getByRole("button", { name: /^Switch to (Light|Dark) theme$/ }).click();
+  await group.getByRole("radio", { checked: false }).click();
   const after = await theme(page);
   expect(after).not.toBe(before);
   expect(await stored(page)).toBe(after);
