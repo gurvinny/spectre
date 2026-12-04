@@ -49,7 +49,7 @@ export default function BoardsPage() {
       {data && boards.length === 0 && (
         <Panel><Empty>No board has reported yet.</Empty></Panel>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 xl:gap-[var(--cc-gap)] xl:flex-1 xl:min-h-0">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 xl:gap-[var(--cc-gap)] items-start xl:min-h-0 xl:overflow-y-auto">
         {boards.map((b) => (
           <BoardCard key={b.sensor_id} board={b} now={now}
             control={control && b.controllable} onChange={refresh} />
@@ -69,10 +69,9 @@ function BoardCard({ board, now, control, onChange }: {
   const link = linkStat(board);
 
   return (
-    <div data-testid="board-card" data-board={board.sensor_id} className="xl:min-h-0 xl:flex xl:flex-col">
+    <div data-testid="board-card" data-board={board.sensor_id}>
       <Panel
-        className="xl:flex-1 xl:min-h-0"
-        bodyClassName="xl:overflow-y-auto"
+        bodyClassName="pt-2 md:pt-3"
         title={board.sensor_id}
         right={
           <span className="flex items-center gap-1.5">
@@ -83,7 +82,7 @@ function BoardCard({ board, now, control, onChange }: {
           </span>
         }
       >
-        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-6 gap-x-4 gap-y-2.5">
           <Stat label="Firmware"
             value={fw?.ver ? `${fw.ver}` : fw ? "original" : "—"}
             color={fw?.boot_missed ? levelColor("warn") : undefined}
@@ -182,7 +181,7 @@ function BoardControls({ board, onChange }: { board: Board; onChange: () => void
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <div className="mt-4 pt-3 border-t border-scope-line flex flex-col gap-3">
+    <div className="mt-3 pt-3 border-t border-scope-line flex flex-col gap-2.5">
       <div className="flex flex-wrap gap-2">
         <button className={btnCls} disabled={busy} data-testid="board-get-config"
           style={{ color: "var(--color-phosphor)", borderColor: "var(--color-phosphor-dim)" }}

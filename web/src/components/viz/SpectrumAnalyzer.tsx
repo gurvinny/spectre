@@ -81,16 +81,18 @@ export function SpectrumAnalyzer({
       ctx!.clearRect(0, 0, w, h);
       const padB = 16; // room for channel labels
       const plotH = h - padB;
+      const padT = 8; // room for the top dB label
+      const span = Math.max(1, plotH - padT);
 
       // dB grid lines
       ctx!.strokeStyle = grid;
       ctx!.lineWidth = 1;
-      ctx!.font = `9px ${mono}`;
+      ctx!.font = `10px ${mono}`;
       ctx!.fillStyle = mute;
       ctx!.textBaseline = "middle";
       const dbLabels = ["-30", "-50", "-70", "-90"];
       for (let i = 0; i < dbLabels.length; i++) {
-        const y = (plotH / (dbLabels.length - 1)) * i + 0.5;
+        const y = padT + (span / (dbLabels.length - 1)) * i + 0.5;
         ctx!.globalAlpha = 0.6;
         ctx!.beginPath();
         ctx!.moveTo(24, y);
@@ -120,7 +122,7 @@ export function SpectrumAnalyzer({
         b.peak = Math.max(b.peak - 0.006, b.cur);
         const color = is24(b.ch) ? accent : violet;
         const x = plotX + i * slot + (slot - bw) / 2;
-        const bh = Math.max(1, b.cur * plotH);
+        const bh = Math.max(1, b.cur * span);
         const y = plotH - bh;
 
         // bar with vertical gradient
@@ -136,7 +138,7 @@ export function SpectrumAnalyzer({
         ctx!.shadowBlur = 0;
 
         // peak-hold tick
-        const py = plotH - Math.max(1, b.peak * plotH);
+        const py = plotH - Math.max(1, b.peak * span);
         ctx!.fillStyle = color;
         ctx!.globalAlpha = 0.85;
         ctx!.fillRect(x, py, bw, 1.5);
@@ -145,7 +147,7 @@ export function SpectrumAnalyzer({
         // sparse channel labels
         if (list.length <= 18 || i % 3 === 0) {
           ctx!.fillStyle = mute;
-          ctx!.font = `9px ${mono}`;
+          ctx!.font = `10px ${mono}`;
           ctx!.textAlign = "center";
           ctx!.fillText(String(b.ch), x + bw / 2, h - 6);
           ctx!.textAlign = "left";

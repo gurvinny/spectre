@@ -76,21 +76,36 @@ export default function SpectrumPage() {
         right={<Pill color="var(--color-phosphor)">{overview?.fps.toFixed(0) ?? 0} fps</Pill>}
       />
 
-      <div className="flex flex-col gap-4 xl:flex-1 xl:min-h-0 xl:grid xl:grid-cols-3 xl:grid-rows-[minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)]">
-        <Panel title="Spectrum analyzer: utilization and peak-hold" className="xl:col-span-3 xl:min-h-0">
+      {/* Two rows that share the height evenly: analyzer + frame mix, then
+          waterfall + radar + throughput. Every chart keeps a usable height. */}
+      <div className="flex flex-col gap-4 xl:flex-1 xl:min-h-0 xl:grid xl:grid-cols-12 xl:grid-rows-[minmax(0,1fr)_minmax(0,1.15fr)] xl:gap-[var(--cc-gap)]">
+        <Panel title="Spectrum analyzer" sub="Utilization and peak hold by channel" className="xl:col-span-8 xl:min-h-0">
           <Fill className="h-[210px] xl:h-full">
             {(h) => (
               <SpectrumAnalyzer
                 channels={Object.keys(liveChannels).length ? liveChannels : overview?.channels ?? {}}
-                height={h - 20}
+                height={h}
               />
             )}
           </Fill>
         </Panel>
 
+        <Panel title="Frame types" sub="Recent mix" className="xl:col-span-4 xl:min-h-0">
+          <Fill className="h-[220px] xl:h-full">
+            {(h) =>
+              frameTypes.length ? (
+                <Chart build={typeBar} deps={[frameTypes]} style={{ height: h }} />
+              ) : (
+                <div style={{ height: h }} className="grid place-items-center font-mono text-xs text-ink-mute">
+                  awaiting frames…
+                </div>
+              )
+            }
+          </Fill>
+        </Panel>
         <Panel
           title="Spectrogram waterfall"
-          className="xl:col-span-2 xl:min-h-0"
+          className="xl:col-span-5 xl:min-h-0"
           right={<span className="font-mono text-[0.62rem] text-ink-mute">time ↓ · channel →</span>}
         >
           <Fill className="h-[360px] xl:h-full">{(h) => <Waterfall frames={frames} height={h} />}</Fill>
@@ -98,7 +113,7 @@ export default function SpectrumPage() {
 
         <Panel
           title="Threat radar"
-          className="xl:min-h-0"
+          className="xl:col-span-3 xl:min-h-0"
           right={<Pill color="var(--color-alert)">{threatIds.size} flagged</Pill>}
         >
           <Fill className="h-[360px] xl:h-full">
@@ -114,7 +129,7 @@ export default function SpectrumPage() {
           </Fill>
         </Panel>
 
-        <Panel title="Throughput: frames/sec" className="xl:min-h-0">
+        <Panel title="Throughput" sub="Frames per second" className="xl:col-span-4 xl:min-h-0">
           <Fill className="h-[220px] xl:h-full">
             {(h) => (
               <ThroughputScope
@@ -122,19 +137,6 @@ export default function SpectrumPage() {
                 height={h}
               />
             )}
-          </Fill>
-        </Panel>
-        <Panel title="Frame-type distribution" className="xl:col-span-2 xl:min-h-0">
-          <Fill className="h-[220px] xl:h-full">
-            {(h) =>
-              frameTypes.length ? (
-                <Chart build={typeBar} deps={[frameTypes]} style={{ height: h }} />
-              ) : (
-                <div style={{ height: h }} className="grid place-items-center font-mono text-xs text-ink-mute">
-                  awaiting frames…
-                </div>
-              )
-            }
           </Fill>
         </Panel>
       </div>
