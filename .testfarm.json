@@ -1,11 +1,39 @@
 {
   "commands": {
-    ".venv/bin/python sensor/scripts/run_tests.py": { "cpus": 2, "mem_gb": 2 },
-    ".venv/bin/python sensor/scripts/mutate.py": { "cpus": 4, "mem_gb": 3 }
+    ".venv/bin/python sensor/scripts/run_tests.py": {
+      "cpus": 2,
+      "mem_gb": 2
+    },
+    ".venv/bin/python sensor/scripts/mutate.py": {
+      "cpus": 4,
+      "mem_gb": 3
+    }
   },
   "setup": [
-    ["python3", "-m", "venv", ".venv"],
-    [".venv/bin/pip", "install", "-q", "-r", "sensor/requirements-dev.txt"]
+    [
+      "uv",
+      "venv",
+      "-q",
+      ".venv"
+    ],
+    [
+      "uv",
+      "pip",
+      "install",
+      "-q",
+      "--python",
+      ".venv/bin/python",
+      "-r",
+      "sensor/requirements-dev.txt"
+    ]
   ],
-  "cache": { "key": ["sensor/requirements.txt", "sensor/requirements-dev.txt"], "paths": [".venv"] }
+  "cache": {
+    "key": [
+      "sensor/requirements.txt",
+      "sensor/requirements-dev.txt"
+    ],
+    "paths": [
+      ".venv"
+    ]
+  }
 }
