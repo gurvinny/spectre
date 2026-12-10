@@ -68,8 +68,17 @@ export function CommandPalette() {
     };
   }, []);
 
+  // Focus the input on open; hand focus back to whatever opened it on close.
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 0);
+    if (open) {
+      opener.current = document.activeElement as HTMLElement | null;
+      setTimeout(() => inputRef.current?.focus(), 0);
+    } else if (opener.current) {
+      const el = opener.current;
+      opener.current = null;
+      if (el.isConnected) el.focus();
+    }
   }, [open]);
 
   // Fetch results for the debounced query.

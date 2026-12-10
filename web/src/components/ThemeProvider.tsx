@@ -33,8 +33,7 @@ const Ctx = createContext<ThemeCtx>({
   setTheme: () => {},
 });
 
-/** Inline bootstrap — runs before first paint to avoid an unstyled flash. */
-export const themeBootstrap = `(function(){try{var t=localStorage.getItem('${THEME_KEY}');var ok=['phosphor','amber','ice','nightvision'];document.documentElement.setAttribute('data-theme',ok.indexOf(t)>=0?t:'${DEFAULT_THEME}');}catch(e){document.documentElement.setAttribute('data-theme','${DEFAULT_THEME}');}})();`;
+export { themeBootstrap } from "@/lib/theme";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);

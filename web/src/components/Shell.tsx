@@ -1,174 +1,338 @@
 /**
- * App shell: fixed sidebar navigation + top status rail, wrapping all authed
- * pages inside the shared live-feed provider.
+ * App shell. Wide screens get a header with the full navigation; narrower
+ * screens get a compact header, a bottom tab bar and a menu drawer for the rest.
+ * Everything authed renders inside the shared live-feed provider.
  * Author: gurvinny
  */
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Radar, AudioLines, Orbit, Activity, Boxes, ShieldAlert, Cpu, Settings2, LogOut, Search,
+  Radar, AudioLines, Orbit, Activity, Boxes, ShieldAlert, Cpu, Settings2, Settings, Search,
+  Menu as MenuIcon, X, ChevronRight, Lock, Moon, Sun,
 } from "lucide-react";
 import { LiveProvider, useLive } from "@/components/LiveProvider";
-import { SpectreMark } from "@/components/SpectreMark";
+import { SpectreLockup } from "@/components/SpectreMark";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { CommandPalette, OPEN_SEARCH_EVENT } from "@/components/CommandPalette";
+import { useTheme } from "@/components/ThemeProvider";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { EXPERIMENTAL, visibleNav } from "@/lib/flags";
+import { THEMES, otherTheme } from "@/lib/theme";
 
 const NAV_ALL = [
   { href: "/", label: "Command Center", icon: Radar },
   { href: "/spectrum", label: "Spectrum", icon: AudioLines },
-  { href: "/battlespace", label: "Battlespace", icon: Orbit, experimental: true },
   { href: "/live", label: "Live Feed", icon: Activity },
   { href: "/inventory", label: "Inventory", icon: Boxes },
   { href: "/threats", label: "Threats", icon: ShieldAlert },
   { href: "/boards", label: "Boards", icon: Cpu },
   { href: "/settings", label: "Settings", icon: Settings2 },
+  { href: "/battlespace", label: "RF Battlespace", icon: Orbit, experimental: true },
 ];
 const NAV = visibleNav(NAV_ALL, EXPERIMENTAL);
+/** Desktop puts Settings behind the gear at the end of the header. */
+const DESKTOP_NAV = NAV.filter((n) => n.href !== "/settings");
 
-function StatusRail() {
-  const { conn, fps, threats, overview } = useLive();
-  const activeThreats = threats.filter(
-    (t) => Date.now() / 1000 - t.ts < 300,
-  ).length;
-  const dot =
-    conn === "live"
-      ? "var(--color-phosphor)"
-      : conn === "connecting"
-        ? "var(--color-rf-amber)"
-        : "var(--color-alert)";
+/** The bottom tab bar on narrow screens; everything else is in the menu. */
+const TABS = [
+  { href: "/", label: "Overview", icon: Radar },
+  { href: "/spectrum", label: "Spectrum", icon: AudioLines },
+  { href: "/threats", label: "Threats", icon: ShieldAlert },
+];
+
+const openSearch = () => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
+
+async function lockConsole() {
+  await api.post("/api/logout");
+  location.reload();
+}
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Link state: ARMED when the stream is live, otherwise what it is doing. */
+function LinkPill() {
+  const { conn } = useLive();
+  const live = conn === "live";
+  const label = live ? "ARMED" : conn === "connecting" ? "LINKING" : "LINK DOWN";
+  const tone = live
+    ? "bg-primary-soft text-primary"
+    : conn === "connecting"
+      ? "bg-warning-soft text-warning"
+      : "bg-high-soft text-critical";
   return (
-    <div className="h-11 border-b border-scope-line flex items-center gap-6 px-5 bg-scope-panel/60 backdrop-blur">
-      <div className="flex items-center gap-2">
-        <span
-          className="w-2 h-2 rounded-full armed-dot"
-          style={{ background: dot, boxShadow: `0 0 8px ${dot}` }}
-        />
-        <span className="font-mono text-[0.68rem] tracking-widest text-ink-dim">
-          {conn === "live" ? "ARMED" : conn === "connecting" ? "LINKING" : "LINK DOWN"}
-        </span>
-      </div>
-      <Metric label="FPS" value={fps.toFixed(0)} />
-      <Metric label="DEVICES" value={overview?.devices ?? "—"} />
-      <Metric label="APS" value={overview?.access_points ?? "—"} />
-      <Metric
-        label="THREATS/H"
-        value={overview?.threats_last_hour ?? "—"}
-        alert={(overview?.threats_last_hour ?? 0) > 0}
-      />
-      <div className="ml-auto flex items-center gap-3 font-mono text-[0.68rem] text-ink-mute">
-        <button
-          onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT))}
-          className="flex items-center gap-2 px-2 py-1 rounded-sm border border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute"
-          title="Search (⌘K)"
-        >
-          <Search size={12} />
-          <span className="hidden sm:inline">search</span>
-          <kbd className="hidden sm:inline text-[0.58rem] text-ink-mute border border-scope-line rounded px-1">
-            ⌘K
-          </kbd>
-        </button>
-        <span
-          className={cn(
-            "px-2 py-0.5 rounded-sm border",
-            activeThreats > 0
-              ? "border-alert/50 text-alert"
-              : "border-scope-line text-ink-mute",
-          )}
-        >
-          {activeThreats} ACTIVE
-        </span>
-        <ThemeSwitcher />
-      </div>
-    </div>
+    <span
+      role="status"
+      aria-live="polite"
+      className={cn(
+        "inline-flex items-center gap-1.5 h-7 px-2.5 xl:px-3.5 rounded-[0.375rem] font-mono text-xs font-medium tracking-wide whitespace-nowrap",
+        tone,
+      )}
+    >
+      <span className={cn("w-1.5 h-1.5 rounded-full bg-current max-[359px]:hidden", live && "armed-dot")} aria-hidden="true" />
+      {label}
+    </span>
   );
 }
 
-function Metric({
-  label,
-  value,
-  alert,
-}: {
-  label: string;
-  value: React.ReactNode;
-  alert?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline gap-1.5">
-      <span className="font-mono text-[0.6rem] tracking-widest text-ink-mute">
-        {label}
-      </span>
-      <span
-        className={cn(
-          "font-mono text-sm tabular-nums",
-          alert ? "text-alert" : "text-ink",
-        )}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function Sidebar() {
+function DesktopHeader() {
   const pathname = usePathname();
-  async function logout() {
-    await api.post("/api/logout");
-    location.reload();
-  }
   return (
-    <aside className="w-56 shrink-0 border-r border-scope-line bg-scope-panel/50 flex flex-col">
-      <div className="h-11 flex items-center px-5 border-b border-scope-line">
-        <SpectreMark size="sm" subtitle={false} />
-      </div>
-      <nav className="flex-1 min-h-0 overflow-y-auto py-4 flex flex-col gap-0.5 px-3">
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
+    <header className="hidden xl:flex sticky top-0 z-30 h-[var(--spectre-desktop-header-height)] items-center gap-8 px-[var(--spectre-gutter)] bg-chrome border-b border-line">
+      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
+        <SpectreLockup height={28} />
+      </Link>
+      <nav aria-label="Primary" className="flex items-center gap-1 min-w-0">
+        {DESKTOP_NAV.map(({ href, label }) => {
+          const active = isActive(pathname, href);
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "group flex items-center gap-3 px-3 py-2 rounded-sm font-mono text-[0.8rem] tracking-wide transition-colors",
-                active
-                  ? "bg-phosphor/10 text-phosphor"
-                  : "text-ink-dim hover:text-ink hover:bg-scope-panel2",
+                "h-10 inline-flex items-center px-3 rounded-[var(--spectre-control-radius)] text-[0.8125rem] font-light whitespace-nowrap transition-colors",
+                active ? "bg-primary-soft text-primary" : "text-muted hover:text-text hover:bg-field",
               )}
             >
-              <Icon
-                size={15}
-                className={active ? "text-phosphor" : "text-ink-mute group-hover:text-ink-dim"}
-              />
               {label}
-              {active && <span className="ml-auto text-phosphor">▸</span>}
             </Link>
           );
         })}
       </nav>
+      <div className="ml-auto flex items-center gap-3">
+        <LinkPill />
+        <ThemeSwitcher />
+        <button
+          type="button"
+          onClick={openSearch}
+          className="h-10 w-48 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
+        >
+          <Search size={16} strokeWidth={2.5} aria-hidden="true" />
+          <span className="flex-1 text-left">Search</span>
+          <span className="flex gap-1" aria-hidden="true">
+            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">⌘</kbd>
+            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
+          </span>
+        </button>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          title="Settings"
+          aria-current={isActive(pathname, "/settings") ? "page" : undefined}
+          className={cn(
+            "h-10 w-10 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border border-line transition-colors",
+            isActive(pathname, "/settings") ? "bg-primary-soft text-primary border-transparent" : "bg-field text-muted hover:text-text hover:border-line-strong",
+          )}
+        >
+          <Settings size={18} strokeWidth={2.5} aria-hidden="true" />
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+function MobileHeader({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
+  const icon =
+    "h-11 w-11 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border-2 border-line bg-chrome text-text hover:bg-field";
+  return (
+    <header className="xl:hidden sticky top-0 z-30 h-[var(--spectre-mobile-header-height)] flex items-center gap-2 px-4 bg-chrome border-b border-line">
+      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
+        <SpectreLockup height={22} />
+      </Link>
+      <LinkPill />
+      <div className="ml-auto flex items-center gap-1.5">
+        <button type="button" onClick={openSearch} aria-label="Search" className={icon}>
+          <Search size={20} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onMenu}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          aria-controls="spectre-menu"
+          className={icon}
+        >
+          <MenuIcon size={20} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function TabBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
+  const pathname = usePathname();
+  const onTab = TABS.some((t) => isActive(pathname, t.href));
+  const tab = "flex-1 flex items-center justify-center min-h-11 py-1.5";
+  const face = (active: boolean) =>
+    cn(
+      "flex flex-col items-center justify-center gap-0.5 min-w-[4.5rem] px-3 py-1.5 rounded-[var(--spectre-control-radius)] text-[0.6875rem] font-medium transition-colors",
+      active ? "bg-primary-soft text-primary" : "text-muted hover:text-text",
+    );
+  return (
+    <nav
+      aria-label="Tabs"
+      inert={menuOpen}
+      className="xl:hidden fixed inset-x-0 bottom-0 z-30 h-[var(--spectre-mobile-tab-bar-height)] flex items-stretch px-2 pb-[env(safe-area-inset-bottom)] bg-chrome border-t border-line"
+    >
+      {TABS.map(({ href, label, icon: Icon }) => {
+        const active = !menuOpen && isActive(pathname, href);
+        return (
+          <Link key={href} href={href} aria-current={active ? "page" : undefined} className={tab}>
+            <span className={face(active)}>
+              <Icon size={20} strokeWidth={2.25} aria-hidden="true" />
+              {label}
+            </span>
+          </Link>
+        );
+      })}
       <button
-        onClick={logout}
-        className="m-3 flex items-center gap-3 px-3 py-2 rounded-sm font-mono text-[0.8rem] text-ink-mute hover:text-alert hover:bg-scope-panel2"
+        type="button"
+        onClick={onMenu}
+        aria-expanded={menuOpen}
+        aria-controls="spectre-menu"
+        className={tab}
       >
-        <LogOut size={15} /> Lock console
+        <span className={face(menuOpen || !onTab)}>
+          <MenuIcon size={20} strokeWidth={2.25} aria-hidden="true" />
+          Menu
+        </span>
       </button>
-    </aside>
+    </nav>
+  );
+}
+
+function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pathname = usePathname();
+  const { theme, setTheme } = useTheme();
+  const panel = useRef<HTMLDivElement>(null);
+  const next = otherTheme(theme);
+  const nextLabel = THEMES.find((t) => t.id === next)!.label;
+  const ThemeIcon = next === "dark" ? Moon : Sun;
+
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.querySelector<HTMLElement>("a,button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key !== "Tab" || !panel.current) return;
+      const items = panel.current.querySelectorAll<HTMLElement>("a,button");
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const action =
+    "min-h-11 w-full flex items-center justify-between gap-3 px-4 rounded-[var(--spectre-control-radius)] border-2 text-[0.8125rem] font-semibold transition-colors";
+  return (
+    <div className="xl:hidden fixed inset-0 z-40">
+      <button
+        type="button"
+        aria-label="Close menu"
+        tabIndex={-1}
+        onClick={onClose}
+        className="absolute inset-0 bg-[var(--spectre-scrim)]"
+      />
+      <div
+        id="spectre-menu"
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="spectre-menu-title"
+        className="absolute inset-x-4 top-[calc(var(--spectre-mobile-header-height)+1.5rem)] max-h-[calc(100dvh-var(--spectre-mobile-header-height)-2rem)] overflow-y-auto bg-surface border-2 border-line rounded-[var(--spectre-panel-radius)] shadow-[var(--spectre-shadow)] p-4"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <h2 id="spectre-menu-title" className="font-display text-[1.625rem] font-bold leading-tight text-text">Menu</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--spectre-control-radius)] border-2 border-line text-[0.8125rem] font-semibold text-text hover:bg-field"
+          >
+            <X size={16} aria-hidden="true" />
+            Close
+          </button>
+        </div>
+        <nav aria-label="All views">
+          <ul className="divide-y-2 divide-line">
+            {NAV.map(({ href, label, experimental }) => {
+              const active = isActive(pathname, href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onClose}
+                    aria-current={active ? "page" : undefined}
+                    className="min-h-[3.125rem] flex items-center gap-3 px-2 text-[0.9375rem] font-normal text-text hover:text-primary transition-colors"
+                  >
+                    <span className="flex-1">{label}</span>
+                    {experimental && (
+                      <span className="font-mono text-[0.6875rem] text-warning bg-warning-soft rounded-full px-2 py-0.5">
+                        Experimental
+                      </span>
+                    )}
+                    <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" className="text-muted" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <div className="flex flex-col gap-2 mt-3">
+          <button type="button" onClick={() => setTheme(next)} className={cn(action, "border-line text-text hover:bg-field")}>
+            Switch to {nextLabel}
+            <ThemeIcon size={18} strokeWidth={2.5} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={lockConsole} className={cn(action, "border-line text-text hover:bg-field")}>
+            Lock console
+            <Lock size={18} strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  // Navigating anywhere closes the drawer.
+  useEffect(() => setMenuOpen(false), [pathname]);
+
   return (
     <LiveProvider>
-      <div className="relative z-10 flex h-screen overflow-hidden">
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          <StatusRail />
-          <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-5">{children}</main>
-        </div>
+      <div className="min-h-dvh flex flex-col" inert={menuOpen}>
+        <DesktopHeader />
+        <MobileHeader menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
+        <main
+          id="main"
+          className="flex-1 min-w-0 w-full max-w-[1600px] mx-auto px-4 pt-4 pb-[calc(var(--spectre-mobile-tab-bar-height)+1rem+env(safe-area-inset-bottom))] xl:px-[var(--spectre-gutter)] xl:pt-7 xl:pb-10"
+        >
+          {children}
+        </main>
       </div>
+      <TabBar menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
+      <MenuDrawer open={menuOpen} onClose={closeMenu} />
       <CommandPalette />
     </LiveProvider>
   );
