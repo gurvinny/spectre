@@ -36,12 +36,12 @@ export function ThroughputScope({
       boundaryGap: false,
       ...axisStyle(p),
       splitLine: { show: false },
-      axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 9, showMaxLabel: true },
+      axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 11, showMaxLabel: true },
     },
     yAxis: {
       type: "value",
       name: "fps",
-      nameTextStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 9 },
+      nameTextStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 11 },
       ...axisStyle(p),
     },
     series: [

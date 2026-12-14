@@ -68,8 +68,8 @@ export default function SettingsPage() {
     <Screen>
       <div className="settings-bar flex items-center gap-3 shrink-0">
         <div className="min-w-0">
-          <h1 className="font-display text-lg tracking-wide text-ink">Settings</h1>
-          <p className="hidden sm:block font-mono text-[0.66rem] text-ink-mute">
+          <h1 className="font-display text-2xl md:text-title font-semibold tracking-[-0.01em] text-text leading-tight">Settings</h1>
+          <p className="hidden sm:block text-sm text-muted mt-1">
             {dirty ? `Unsaved changes in ${dirtyIds.size} section${dirtyIds.size > 1 ? "s" : ""}.` : "Sensor tuning applies on save. Theme applies at once."}
           </p>
         </div>
@@ -291,7 +291,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
     <label className="settings-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3" title={hint}>
       <span className="flex flex-col min-w-0">
         <span className="text-sm text-ink xl:truncate">{label}</span>
-        {hint && <span className="settings-hint font-mono text-[0.6rem] text-ink-mute xl:truncate">{hint}</span>}
+        {hint && <span className="settings-hint font-mono text-xs text-ink-mute xl:truncate">{hint}</span>}
       </span>
       {children}
     </label>
@@ -311,7 +311,7 @@ function Num({ label, hint, unit, k, v, set }: { label: string; hint?: string; u
           onChange={(e) => set(k, Number(e.target.value))}
           className={`${inputCls} w-[5.5rem] text-right tabular-nums`}
         />
-        <span className="w-5 font-mono text-[0.66rem] text-ink-mute">{unit ?? ""}</span>
+        <span className="w-5 font-mono text-xs text-ink-mute">{unit ?? ""}</span>
       </span>
     </Row>
   );
@@ -351,7 +351,7 @@ function Toggle({ label, hint, k, v, set }: { label: string; hint?: string; k: s
     <div className="settings-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3" title={hint}>
       <span className="flex flex-col min-w-0">
         <span className="text-sm text-ink xl:truncate">{label}</span>
-        {hint && <span className="settings-hint font-mono text-[0.6rem] text-ink-mute xl:truncate">{hint}</span>}
+        {hint && <span className="settings-hint font-mono text-xs text-ink-mute xl:truncate">{hint}</span>}
       </span>
       <Switch label={label} on={v} flip={() => set(k, !v)} />
     </div>
@@ -438,7 +438,7 @@ function PasswordCard() {
           Update key
         </button>
       </div>
-      {msg && <p className="font-mono text-[0.66rem] text-phosphor-dim mt-2">{msg}</p>}
+      {msg && <p className="font-mono text-xs text-phosphor-dim mt-2">{msg}</p>}
     </Panel>
   );
 }

@@ -46,7 +46,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
           <button
             type="submit"
             disabled={busy || !password}
-            className="mt-2 font-mono text-sm tracking-wider py-2.5 bg-phosphor/10 border border-phosphor-dim text-phosphor hover:bg-phosphor/20 disabled:opacity-40 rounded-sm"
+            className="mt-2 font-mono text-sm py-2.5 bg-phosphor/10 border border-phosphor-dim text-phosphor hover:bg-phosphor/20 disabled:opacity-40 rounded-sm"
           >
             {busy ? "AUTHENTICATING…" : "UNLOCK CONSOLE"}
           </button>

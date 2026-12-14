@@ -34,7 +34,7 @@ export function Panel({
         <header className="flex items-start justify-between gap-3 px-4 pt-4 md:px-[var(--spectre-panel-padding)] md:pt-5">
           <div className="min-w-0">
             <h2 className="panel-head">{title}</h2>
-            {sub && <p className="text-[0.8125rem] text-muted mt-0.5">{sub}</p>}
+            {sub && <p className="text-ui text-muted mt-0.5">{sub}</p>}
           </div>
           {right && <div className="shrink-0 flex items-center gap-2">{right}</div>}
         </header>
@@ -61,7 +61,7 @@ export function SectionHeader({
   return (
     <div className="flex flex-wrap items-end gap-x-4 gap-y-3 mb-1">
       <div className="min-w-0 mr-auto">
-        <h1 className="font-display text-2xl md:text-[1.75rem] font-semibold tracking-[-0.01em] text-text leading-tight">
+        <h1 className="font-display text-2xl md:text-title font-semibold tracking-[-0.01em] text-text leading-tight">
           {title}
         </h1>
         {sub && <p className="text-sm text-muted mt-1">{sub}</p>}
@@ -93,9 +93,9 @@ export function StatTile({
 
   return (
     <div className={cn("panel p-4 md:p-[var(--spectre-panel-padding)] flex flex-col gap-2 min-w-0", flash && "flash-accent")}>
-      <span className="text-[0.8125rem] font-medium text-muted">{label}</span>
+      <span className="text-ui font-medium text-muted">{label}</span>
       <span
-        className="font-display text-[1.75rem] md:text-[2rem] font-semibold tabular-nums leading-none text-text"
+        className="font-display text-title md:text-kpi font-semibold tabular-nums leading-none text-text"
         style={accent ? { color: accent } : undefined}
       >
         {shown}
@@ -117,7 +117,7 @@ export function Pill({
 }) {
   return (
     <span
-      className="inline-flex items-center gap-1 font-mono text-[0.6875rem] font-medium tracking-wide px-2 py-0.5 rounded-full whitespace-nowrap"
+      className="inline-flex items-center gap-1 font-mono text-micro font-medium px-2 py-0.5 rounded-full whitespace-nowrap"
       style={{
         color,
         background: `color-mix(in oklab, ${color} ${filled ? 18 : 10}%, transparent)`,
@@ -142,7 +142,7 @@ export function SeverityBadge({ severity, className }: { severity: string; class
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center h-6 xl:h-[1.625rem] min-w-12 xl:min-w-16 px-2.5 rounded-md font-mono text-[0.6875rem] font-semibold uppercase tracking-wide",
+        "inline-flex items-center justify-center h-6 xl:h-[1.625rem] min-w-12 xl:min-w-16 px-2.5 rounded-md font-mono text-micro font-semibold uppercase tracking-label",
         SEVERITY_CLASS[s] ?? SEVERITY_CLASS.info,
         className,
       )}
@@ -181,7 +181,7 @@ export const Button = forwardRef<
       type={type}
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-[var(--spectre-control-radius)] border text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none",
-        size === "md" ? "min-h-11 md:min-h-10 px-4" : "min-h-9 px-3 text-[0.8125rem]",
+        size === "md" ? "min-h-11 md:min-h-10 px-4" : "min-h-9 px-3 text-ui",
         BUTTON_VARIANT[variant],
         className,
       )}
@@ -204,7 +204,7 @@ export function Field({
 }) {
   return (
     <label className={cn("flex flex-col gap-1.5 min-w-0", className)}>
-      <span className="text-[0.8125rem] font-medium text-text">{label}</span>
+      <span className="text-ui font-medium text-text">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted">{hint}</span>}
     </label>
@@ -250,7 +250,7 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "min-h-9 md:min-h-8 px-3 rounded-[calc(var(--spectre-control-radius)-2px)] text-[0.8125rem] font-medium whitespace-nowrap transition-colors",
+              "min-h-9 md:min-h-8 px-3 rounded-[calc(var(--spectre-control-radius)-2px)] text-ui font-medium whitespace-nowrap transition-colors",
               active ? "bg-surface text-text shadow-sm border border-line" : "text-muted hover:text-text border border-transparent",
             )}
           >

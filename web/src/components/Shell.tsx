@@ -68,7 +68,7 @@ function LinkPill() {
       role="status"
       aria-live="polite"
       className={cn(
-        "inline-flex items-center gap-1.5 h-7 px-2.5 xl:px-3.5 rounded-[0.375rem] font-mono text-xs font-medium tracking-wide whitespace-nowrap",
+        "inline-flex items-center gap-1.5 h-7 px-2.5 xl:px-3.5 rounded-[0.375rem] font-mono text-xs font-medium whitespace-nowrap",
         tone,
       )}
     >
@@ -95,7 +95,7 @@ function DesktopHeader() {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "h-10 inline-flex items-center px-3 rounded-[var(--spectre-control-radius)] text-[0.8125rem] font-light whitespace-nowrap transition-colors",
+                "h-10 inline-flex items-center px-3 rounded-[var(--spectre-control-radius)] text-ui font-normal whitespace-nowrap transition-colors",
                 active ? "bg-primary-soft text-primary" : "text-muted hover:text-text hover:bg-field",
               )}
             >
@@ -114,8 +114,8 @@ function DesktopHeader() {
           <Search size={16} strokeWidth={2.5} aria-hidden="true" />
           <span className="flex-1 text-left truncate">Search devices, networks, detections</span>
           <span className="flex gap-1" aria-hidden="true">
-            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">{modKey}</kbd>
-            <kbd className="font-mono text-[0.6875rem] border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
+            <kbd className="font-mono text-micro border border-line rounded px-1.5 py-0.5 bg-surface">{modKey}</kbd>
+            <kbd className="font-mono text-micro border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>
           </span>
         </button>
         <Link
@@ -169,7 +169,7 @@ function TabBar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void })
   const tab = "flex-1 flex items-center justify-center min-h-11 py-1.5";
   const face = (active: boolean) =>
     cn(
-      "flex flex-col items-center justify-center gap-0.5 min-w-[4.5rem] px-3 py-1.5 rounded-[var(--spectre-control-radius)] text-[0.6875rem] font-medium transition-colors",
+      "flex flex-col items-center justify-center gap-0.5 min-w-[4.5rem] px-3 py-1.5 rounded-[var(--spectre-control-radius)] text-micro font-medium transition-colors",
       active ? "bg-primary-soft text-primary" : "text-muted hover:text-text",
     );
   return (
@@ -236,7 +236,7 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   if (!open) return null;
   const action =
-    "min-h-11 w-full flex items-center justify-between gap-3 px-4 rounded-[var(--spectre-control-radius)] border-2 text-[0.8125rem] font-semibold transition-colors";
+    "min-h-11 w-full flex items-center justify-between gap-3 px-4 rounded-[var(--spectre-control-radius)] border-2 text-ui font-semibold transition-colors";
   return (
     <div className="xl:hidden fixed inset-0 z-40">
       <button
@@ -255,11 +255,11 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
         className="absolute inset-x-4 top-[calc(var(--spectre-mobile-header-height)+1.5rem)] max-h-[calc(100dvh-var(--spectre-mobile-header-height)-2rem)] overflow-y-auto bg-surface border-2 border-line rounded-[var(--spectre-panel-radius)] shadow-[var(--spectre-shadow)] p-4"
       >
         <div className="flex items-center justify-between mb-2">
-          <h2 id="spectre-menu-title" className="font-display text-[1.625rem] font-bold leading-tight text-text">Menu</h2>
+          <h2 id="spectre-menu-title" className="font-display text-title font-semibold leading-tight text-text">Menu</h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--spectre-control-radius)] border-2 border-line text-[0.8125rem] font-semibold text-text hover:bg-field"
+            className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-[var(--spectre-control-radius)] border-2 border-line text-ui font-semibold text-text hover:bg-field"
           >
             <X size={16} aria-hidden="true" />
             Close
@@ -275,11 +275,11 @@ function MenuDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
                     href={href}
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
-                    className="min-h-[3.125rem] flex items-center gap-3 px-2 text-[0.9375rem] font-normal text-text hover:text-primary transition-colors"
+                    className="min-h-[3.125rem] flex items-center gap-3 px-2 text-sm font-normal text-text hover:text-primary transition-colors"
                   >
                     <span className="flex-1">{label}</span>
                     {experimental && (
-                      <span className="font-mono text-[0.6875rem] text-warning bg-warning-soft rounded-full px-2 py-0.5">
+                      <span className="font-mono text-micro text-warning bg-warning-soft rounded-full px-2 py-0.5">
                         Experimental
                       </span>
                     )}

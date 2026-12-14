@@ -202,7 +202,7 @@ export function BattlespaceView() {
       </div>
 
       {/* bottom-left: legend */}
-      <div className="absolute bottom-3 left-3 flex flex-col gap-1 font-mono text-[0.6rem] text-ink-mute pointer-events-none">
+      <div className="absolute bottom-3 left-3 flex flex-col gap-1 font-mono text-xs text-ink-mute pointer-events-none">
         <LegendRow color="var(--color-phosphor)" label="2.4 GHz" />
         <LegendRow color="var(--color-violet)" label="5 GHz" />
         <LegendRow color="var(--color-rf-amber)" label="mesh · same SSID" />
@@ -218,13 +218,13 @@ export function BattlespaceView() {
             <span className="panel-head">{selected.kind === "ap" ? "Access point" : "Client"}</span>
             <button
               onClick={() => setSelected(null)}
-              className="font-mono text-[0.7rem] text-ink-mute hover:text-alert"
+              className="font-mono text-xs text-ink-mute hover:text-alert"
               aria-label="Close inspector"
             >
               ✕
             </button>
           </header>
-          <div className="p-3 flex flex-col gap-1.5 font-mono text-[0.68rem]">
+          <div className="p-3 flex flex-col gap-1.5 font-mono text-xs">
             <Row label="ID" value={selected.id} mono />
             <Row label="SSID" value={selected.ssid || "—"} />
             <Row label="Band" value={<Pill color={bandColor(selected.band)}>{selected.band}</Pill>} />
@@ -276,7 +276,7 @@ function Row({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-ink-mute tracking-wide">{label}</span>
+      <span className="text-ink-mute">{label}</span>
       <span className={mono ? "text-ink truncate max-w-[9rem]" : "text-ink"}>{value}</span>
     </div>
   );

@@ -88,7 +88,7 @@ export default function LivePage() {
         className="xl:flex-1 xl:min-h-0"
         bodyClassName="p-2 overflow-auto max-h-[70dvh] xl:max-h-none"
         right={
-          <span className="font-mono text-[0.62rem] text-ink-mute">
+          <span className="font-mono text-xs text-ink-mute">
             {filtered.length} shown · {frames.length} buffered
           </span>
         }
@@ -114,11 +114,11 @@ function RateTile({ label, sub, fps, color, online = true }: {
       />
       <div className="min-w-0 flex-1">
         <p className="font-mono text-xs text-ink truncate">{label}</p>
-        <p className="font-mono text-[0.62rem] text-ink-mute truncate">{sub}</p>
+        <p className="font-mono text-xs text-ink-mute truncate">{sub}</p>
       </div>
       <p className="font-display tabular-nums leading-none text-right shrink-0" aria-label={`${fps.toFixed(1)} frames per second`}>
         <span className="text-2xl font-semibold" style={{ color: online ? color : "var(--color-ink-mute)" }}>{shown.toFixed(1)}</span>
-        <span className="ml-1 font-mono text-[0.62rem] text-ink-mute">fps</span>
+        <span className="ml-1 font-mono text-xs text-ink-mute">fps</span>
       </p>
     </div>
   );
@@ -136,7 +136,7 @@ function Filter({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="flex items-center gap-1.5 font-mono text-[0.62rem] text-ink-mute min-w-0">
+    <label className="flex items-center gap-1.5 font-mono text-xs text-ink-mute min-w-0">
       {label}
       <select
         value={value}

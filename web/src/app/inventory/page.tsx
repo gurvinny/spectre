@@ -67,7 +67,7 @@ function Inventory() {
               onClick={() => setScope(s.id)}
               aria-pressed={scope === s.id}
               className={cn(
-                "font-mono text-[0.62rem] uppercase tracking-wider px-2 py-1 rounded-sm border",
+                "font-mono text-micro uppercase tracking-label px-2 py-1 rounded-sm border",
                 scope === s.id
                   ? "border-phosphor-dim text-phosphor bg-phosphor/10"
                   : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",
@@ -198,7 +198,7 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
                         onClick={() => toggleTrust(a)}
                         title={trusted ? "Remove from evil-twin allowlist" : "Add to evil-twin allowlist"}
                         className={cn(
-                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[0.6rem] tracking-wide",
+                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-xs",
                           trusted
                             ? "border-phosphor-dim text-phosphor bg-phosphor/10"
                             : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",
@@ -281,7 +281,7 @@ function DeviceTable({
                   <tr key={d.mac} className={m ? "opacity-60" : ""}>
                     <td className="text-ink">
                       {d.mac}
-                      {d.is_random ? <span className="ml-2 text-[0.58rem] text-rf-amber">RND</span> : null}
+                      {d.is_random ? <span className="ml-2 text-xs text-rf-amber">RND</span> : null}
                     </td>
                     <td>
                       {d.bands.split(",").filter(Boolean).map((b) => (
@@ -293,7 +293,7 @@ function DeviceTable({
                     <td className="text-phosphor-dim">{d.last_ssid ?? "—"}</td>
                     <td>
                       <span style={{ color: rssiColor(d.last_rssi) }}>{d.last_rssi ?? "—"}</span>
-                      <span className="text-ink-mute text-[0.6rem]"> ({d.min_rssi}/{d.max_rssi})</span>
+                      <span className="text-ink-mute text-xs"> ({d.min_rssi}/{d.max_rssi})</span>
                     </td>
                     <td className="tabular-nums">{compact(d.frames)}</td>
                     <td className="text-ink-mute">{timeAgo(d.first_seen)}</td>
@@ -303,7 +303,7 @@ function DeviceTable({
                         onClick={() => toggleMute(d.mac)}
                         title={m ? "Un-mute anomaly alerts for this device" : "Mute anomaly alerts for this device"}
                         className={cn(
-                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-[0.6rem] tracking-wide",
+                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-xs",
                           m
                             ? "border-rf-amber/50 text-rf-amber bg-rf-amber/10"
                             : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",

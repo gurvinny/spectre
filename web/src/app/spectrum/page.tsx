@@ -106,7 +106,7 @@ export default function SpectrumPage() {
         <Panel
           title="Spectrogram waterfall"
           className="xl:col-span-5 xl:min-h-0"
-          right={<span className="font-mono text-[0.62rem] text-ink-mute">time ↓ · channel →</span>}
+          right={<span className="font-mono text-xs text-ink-mute">time ↓ · channel →</span>}
         >
           <Fill className="h-[360px] xl:h-full">{(h) => <Waterfall frames={frames} height={h} />}</Fill>
         </Panel>

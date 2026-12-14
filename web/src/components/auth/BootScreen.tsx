@@ -17,7 +17,7 @@ export function BootScreen({
     <div className="min-h-screen relative z-10 grid place-items-center px-6">
       <div className="flex flex-col items-center gap-6 text-center">
         <SpectreMark size="lg" />
-        <div className="font-mono text-xs text-ink-dim tracking-widest">
+        <div className="font-mono text-xs text-ink-dim">
           {offline ? (
             <span className="text-alert">SENSOR LINK DOWN</span>
           ) : (

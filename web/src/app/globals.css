@@ -10,6 +10,17 @@
 @import "./tokens.css";
 
 @theme {
+  /* ── type scale: 11 / 12 / 13 / 14 / 16 / 20 / 28 / 32, one label tracking ── */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.15;
+  --text-kpi: 2rem;
+  --text-kpi--line-height: 1;
+  --tracking-label: 0.08em;
+
   /* ── approved palette ── */
   --color-canvas: var(--spectre-canvas);
   --color-surface: var(--spectre-surface);
@@ -67,10 +78,6 @@
   --cc-margin: clamp(16px, min(1.95vw, 2.92vh), 30px);
   --cc-gap: clamp(12px, min(1.25vw, 1.875vh), 19.5px);
   --cc-pad: clamp(14px, min(1.67vw, 2.5vh), 26px);
-  --cc-h1: clamp(28px, min(3.05vw, 4.6vh), 48px);
-  --cc-h2: clamp(17px, min(1.53vw, 2.3vh), 24px);
-  --cc-h3: clamp(19px, min(1.8vw, 2.7vh), 28px);
-  --cc-kpi: clamp(24px, min(2.36vw, 3.54vh), 37px);
   --cc-kpi-h: clamp(60px, min(5.56vw, 8.33vh), 87px);
   --cc-control: clamp(32px, 4.17vh, 43px);
   --cc-button: clamp(36px, 4.58vh, 48px);

@@ -98,7 +98,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
                 <option value="tcp">TCP</option>
               </select>
             </div>
-            <p className="text-ink-mute text-[0.68rem] font-mono">
+            <p className="text-ink-mute text-xs font-mono">
               RFC 5424 syslog · threats + summaries only
             </p>
           </section>
@@ -108,7 +108,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
           <button
             type="submit"
             disabled={busy}
-            className="font-mono text-sm tracking-wider py-3 bg-phosphor/10 border border-phosphor-dim text-phosphor hover:bg-phosphor/20 disabled:opacity-40 rounded-sm"
+            className="font-mono text-sm py-3 bg-phosphor/10 border border-phosphor-dim text-phosphor hover:bg-phosphor/20 disabled:opacity-40 rounded-sm"
           >
             {busy ? "ARMING…" : "ARM SENSOR ▸"}
           </button>

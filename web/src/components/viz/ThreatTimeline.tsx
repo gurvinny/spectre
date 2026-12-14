@@ -49,7 +49,7 @@ export function ThreatTimeline({
         right: 0,
         itemWidth: 8,
         itemHeight: 8,
-        textStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 9 },
+        textStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 11 },
         data: present.map((l) => l.toUpperCase()),
       },
       tooltip: {

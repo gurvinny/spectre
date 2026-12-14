@@ -24,7 +24,7 @@ export function FrameFeed({
     );
   }
   return (
-    <div className="font-mono text-[0.72rem] leading-relaxed">
+    <div className="font-mono text-xs leading-relaxed">
       {frames.map((f, i) => (
         <div
           key={`${f.ts}-${i}`}

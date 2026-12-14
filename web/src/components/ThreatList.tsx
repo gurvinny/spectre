@@ -22,14 +22,14 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
         className="w-full text-left flex items-start gap-3 px-3 py-2 hover:bg-scope-panel2/60"
       >
         <span
-          className="font-mono text-[0.58rem] tracking-wider mt-0.5 px-1.5 py-0.5 rounded-sm shrink-0"
+          className="font-mono text-xs mt-0.5 px-1.5 py-0.5 rounded-sm shrink-0"
           style={{ color, background: `color-mix(in oklab, ${color} 14%, transparent)` }}
         >
           {t.severity.toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-sm text-ink truncate">{t.title}</div>
-          <div className="font-mono text-[0.66rem] text-ink-mute flex items-center gap-2 flex-wrap">
+          <div className="font-mono text-xs text-ink-mute flex items-center gap-2 flex-wrap">
             <span className="text-ink-dim">{t.rule}</span>
             {t.band && t.band !== "unknown" && <span>· {t.band}</span>}
             {t.bssid && <span>· {t.bssid}</span>}
@@ -43,13 +43,13 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
             ) : (
               <CircleSlash size={13} className="text-ink-mute" aria-label="not forwarded" />
             ))}
-          <span className="font-mono text-[0.66rem] text-ink-mute w-8 text-right">
+          <span className="font-mono text-xs text-ink-mute w-8 text-right">
             {timeAgo(t.ts)}
           </span>
         </div>
       </button>
       {open && (
-        <pre className="mx-3 mb-2 p-3 bg-scope-bg border border-scope-line rounded-sm font-mono text-[0.66rem] text-ink-dim overflow-x-auto">
+        <pre className="mx-3 mb-2 p-3 bg-scope-bg border border-scope-line rounded-sm font-mono text-xs text-ink-dim overflow-x-auto">
           {JSON.stringify(t.detail, null, 2)}
         </pre>
       )}

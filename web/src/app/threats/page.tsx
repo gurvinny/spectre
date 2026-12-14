@@ -76,7 +76,7 @@ function Chip({
     <button
       onClick={onClick}
       className={cn(
-        "font-mono text-[0.62rem] uppercase tracking-wider px-2 py-1 rounded-sm border",
+        "font-mono text-micro uppercase tracking-label px-2 py-1 rounded-sm border",
       )}
       style={{
         color: active ? color : "var(--color-ink-mute)",

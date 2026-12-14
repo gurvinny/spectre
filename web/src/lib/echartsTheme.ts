@@ -77,7 +77,7 @@ export function axisStyle(p: Palette) {
   return {
     axisLine: { lineStyle: { color: p.line } },
     axisTick: { show: false },
-    axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 10 },
+    axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 11 },
     splitLine: { lineStyle: { color: p.grid, type: "dashed" as const } },
   };
 }

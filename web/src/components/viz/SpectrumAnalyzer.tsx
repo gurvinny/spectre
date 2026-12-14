@@ -87,7 +87,7 @@ export function SpectrumAnalyzer({
       // dB grid lines
       ctx!.strokeStyle = grid;
       ctx!.lineWidth = 1;
-      ctx!.font = `10px ${mono}`;
+      ctx!.font = `11px ${mono}`;
       ctx!.fillStyle = mute;
       ctx!.textBaseline = "middle";
       const dbLabels = ["-30", "-50", "-70", "-90"];
@@ -147,7 +147,7 @@ export function SpectrumAnalyzer({
         // sparse channel labels
         if (list.length <= 18 || i % 3 === 0) {
           ctx!.fillStyle = mute;
-          ctx!.font = `10px ${mono}`;
+          ctx!.font = `11px ${mono}`;
           ctx!.textAlign = "center";
           ctx!.fillText(String(b.ch), x + bw / 2, h - 6);
           ctx!.textAlign = "left";
@@ -210,7 +210,7 @@ export function SpectrumAnalyzer({
   return (
     <div>
       <canvas ref={ref} className="w-full block" style={{ height }} />
-      <div className="flex justify-between mt-1 font-mono text-[0.6rem] text-ink-mute">
+      <div className="flex justify-between mt-1 font-mono text-xs text-ink-mute">
         <span className="text-phosphor-dim">▚ 2.4 GHz</span>
         <span className="text-ink-mute">channel utilization</span>
         <span className="text-violet">5 GHz ▚</span>

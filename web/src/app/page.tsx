@@ -79,7 +79,7 @@ function Select<T extends string>({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="appearance-none w-full h-9 xl:h-[var(--cc-control)] pl-3 pr-9 rounded-[var(--spectre-control-radius)] border border-line bg-surface text-text text-[0.8125rem] font-medium cursor-pointer hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
+        className="appearance-none w-full h-9 xl:h-[var(--cc-control)] pl-3 pr-9 rounded-[var(--spectre-control-radius)] border border-line bg-surface text-text text-ui font-medium cursor-pointer hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
@@ -105,10 +105,10 @@ function CcPanel({
     <section aria-labelledby={labelledBy} className={cn("panel flex flex-col min-w-0 min-h-0 p-4 xl:p-[var(--cc-pad)]", className)}>
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3 xl:mb-[calc(var(--cc-pad)*0.6)]">
         <div className="min-w-0">
-          <h2 id={labelledBy} className="font-display font-semibold tracking-[-0.01em] text-text text-xl xl:text-[length:var(--cc-h2)] leading-tight">
+          <h2 id={labelledBy} className="font-display font-semibold tracking-[-0.005em] text-text text-base leading-tight">
             {title}
           </h2>
-          {sub && <p className="text-[0.8125rem] text-muted mt-0.5 truncate">{sub}</p>}
+          {sub && <p className="text-ui text-muted mt-0.5 truncate">{sub}</p>}
         </div>
         {right && <div className="shrink-0 flex items-center gap-2">{right}</div>}
       </header>
@@ -120,17 +120,17 @@ function CcPanel({
 function Kpi({ label, value, sub, short, alert }: { label: string; value: number; sub: string; short: string; alert?: boolean }) {
   return (
     <div className="min-w-0 p-4 xl:px-[var(--cc-pad)] xl:py-0 flex flex-col justify-center gap-1.5">
-      <span className="font-mono text-[0.6875rem] xl:text-xs text-muted tracking-wide truncate">{label}</span>
+      <span className="font-mono text-micro xl:text-xs text-muted truncate">{label}</span>
       <span className="flex items-baseline gap-2 min-w-0">
         <span
           className={cn(
-            "font-display font-semibold tabular-nums leading-none text-[1.75rem] xl:text-[length:var(--cc-kpi)]",
+            "font-display font-semibold tabular-nums leading-none text-title xl:text-kpi",
             alert ? "text-high" : "text-text",
           )}
         >
           {value.toLocaleString()}
         </span>
-        <span className="text-xs xl:text-[0.8125rem] text-muted truncate">
+        <span className="text-xs xl:text-ui text-muted truncate">
           <span className="lg:hidden">{short}</span>
           <span className="max-lg:hidden">{sub}</span>
         </span>
@@ -139,7 +139,7 @@ function Kpi({ label, value, sub, short, alert }: { label: string; value: number
   );
 }
 
-const th = "text-left font-mono text-[0.6875rem] font-medium text-muted tracking-wide px-2 first:pl-2.5 last:pr-0 pb-2 whitespace-nowrap";
+const th = "text-left text-xs font-medium text-muted px-2 first:pl-2.5 last:pr-0 pb-2 whitespace-nowrap";
 
 function QueueTable({
   rows, selected, onSelect, rowH,
@@ -229,9 +229,9 @@ function QueueList({ rows, selected, onSelect }: { rows: Threat[]; selected: str
               <SeverityBadge severity={t.severity} className="mt-0.5 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-text truncate">{t.title}</span>
-                <span className="block text-[0.8125rem] text-muted truncate">{queueDetail(t)}</span>
+                <span className="block text-ui text-muted truncate">{queueDetail(t)}</span>
               </span>
-              <span className="font-mono text-[0.6875rem] text-muted shrink-0 mt-0.5 tabular-nums">{timeAgo(t.ts)}</span>
+              <span className="font-mono text-micro text-muted shrink-0 mt-0.5 tabular-nums">{timeAgo(t.ts)}</span>
             </button>
           </li>
         );
@@ -256,12 +256,12 @@ function SelectedDetection({ t }: { t: Threat | null }) {
         <div className="flex flex-col flex-1 min-h-0">
           <h3
             title={t.title}
-            className="font-display font-semibold text-text text-[1.25rem] xl:text-[length:calc(var(--cc-h3)*0.8)] leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
+            className="font-display font-semibold text-text text-xl leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
           >
             {t.title}
           </h3>
-          <p className="text-[0.8125rem] text-muted mt-1 truncate xl:[@media(max-height:800px)]:hidden">{t.ssid || t.rule}</p>
-          <dl className="mt-3 xl:mt-[calc(var(--cc-pad)*0.4)] text-[0.8125rem]">
+          <p className="text-ui text-muted mt-1 truncate xl:[@media(max-height:800px)]:hidden">{t.ssid || t.rule}</p>
+          <dl className="mt-3 xl:mt-[calc(var(--cc-pad)*0.4)] text-ui">
             {[
               ["Band / channel", bandChannel(t)],
               ["First observed", fmtClock(t.ts)],
@@ -403,12 +403,12 @@ function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: num
           style={{ ["--frame-tint" as string]: entryTint(f) }}
           className={cn("border-t border-line first:border-t-0 py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
         >
-          <span className="text-[0.8125rem] font-semibold text-text truncate">{f.ssid || f.src || "—"}</span>
+          <span className="text-ui font-semibold text-text truncate">{f.ssid || f.src || "—"}</span>
           <span className="text-xs text-muted">{f.type.charAt(0) + f.type.slice(1).toLowerCase().replace("_", " ")}</span>
-          <span className="font-mono text-[0.6875rem] text-muted truncate">
+          <span className="font-mono text-micro text-muted truncate">
             {fmtClock(f.ts)}  {fmtBand(f.band) ?? "—"}{f.ch != null ? ` · CH ${fmtChannel(f.ch)}` : ""}
           </span>
-          <span className="font-mono text-[0.6875rem] text-primary text-right tabular-nums">{f.rssi != null ? `${f.rssi} dBm` : "—"}</span>
+          <span className="font-mono text-micro text-primary text-right tabular-nums">{f.rssi != null ? `${f.rssi} dBm` : "—"}</span>
         </li>
       ))}
     </ul>
@@ -483,7 +483,7 @@ export default function CommandCenterPage() {
       {/* title block */}
       <div className="xl:col-span-12 flex flex-col gap-3.5 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <h1 className="font-display font-medium text-text tracking-[-0.02em] leading-[1.05] text-[1.875rem] xl:text-[length:var(--cc-h1)]">
+          <h1 className="font-display text-2xl md:text-title font-semibold tracking-[-0.01em] text-text leading-tight">
             Command Center
           </h1>
           <p className="text-sm text-muted mt-1.5 xl:[@media(max-height:800px)]:hidden">Review and prioritize recent wireless detections</p>
@@ -534,7 +534,7 @@ export default function CommandCenterPage() {
         <div className="pt-3 xl:pt-[calc(var(--cc-pad)*0.5)]">
           <Link
             href="/threats"
-            className="inline-flex items-center gap-2 h-10 xl:h-8 px-3.5 rounded-[var(--spectre-control-radius)] border border-line text-sm xl:text-[0.8125rem] font-medium text-primary hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
+            className="inline-flex items-center gap-2 h-10 xl:h-8 px-3.5 rounded-[var(--spectre-control-radius)] border border-line text-sm xl:text-ui font-medium text-primary hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
           >
             View all detections
             <ArrowUpRight size={15} aria-hidden="true" />
@@ -569,7 +569,7 @@ export default function CommandCenterPage() {
         sub="Peak signal by channel · dBm"
         className="xl:col-span-3"
       >
-        <span className="flex justify-end items-center gap-3 font-mono text-[0.6875rem] text-muted -mt-1 mb-1">
+        <span className="flex justify-end items-center gap-3 font-mono text-micro text-muted -mt-1 mb-1">
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-band24" aria-hidden="true" />2.4 GHz</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-band5" aria-hidden="true" />5 GHz</span>
         </span>

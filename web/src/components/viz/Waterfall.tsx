@@ -100,11 +100,11 @@ export function Waterfall({
         splitArea: { show: false },
         axisLine: { lineStyle: { color: p.line } },
         axisTick: { show: false },
-        axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 9, interval: 0 },
+        axisLabel: { color: p.inkMute, fontFamily: p.mono, fontSize: 11, interval: 0 },
         name: "channel",
         nameLocation: "middle",
         nameGap: 26,
-        nameTextStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 9 },
+        nameTextStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 11 },
       },
       yAxis: {
         type: "category",
@@ -115,7 +115,7 @@ export function Waterfall({
         axisLabel: {
           color: p.inkMute,
           fontFamily: p.mono,
-          fontSize: 9,
+          fontSize: 11,
           interval: 7,
         },
       },
@@ -129,7 +129,7 @@ export function Waterfall({
         itemWidth: 10,
         itemHeight: 90,
         text: ["high", "idle"],
-        textStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 9 },
+        textStyle: { color: p.inkMute, fontFamily: p.mono, fontSize: 11 },
         inRange: { color: [p.panel, p.phosphorDim, p.phosphor] },
       },
       series: [

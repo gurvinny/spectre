@@ -150,7 +150,7 @@ export function CommandPalette() {
             placeholder="Search devices, APs, SSIDs, threats…"
             className="flex-1 bg-transparent font-mono text-sm text-ink placeholder:text-ink-mute focus:outline-none"
           />
-          <kbd className="font-mono text-[0.6rem] text-ink-mute border border-scope-line rounded px-1.5 py-0.5">
+          <kbd className="font-mono text-xs text-ink-mute border border-scope-line rounded px-1.5 py-0.5">
             ESC
           </kbd>
         </div>
@@ -182,13 +182,13 @@ export function CommandPalette() {
                 <Icon size={15} style={{ color: meta.color }} className="shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-ink">{r.label}</span>
-                  <span className="block truncate font-mono text-[0.66rem] text-ink-mute">
+                  <span className="block truncate font-mono text-xs text-ink-mute">
                     {r.sub}
                     {r.band ? ` · ${r.band}` : ""}
                   </span>
                 </span>
                 <span
-                  className="font-mono text-[0.55rem] tracking-wider shrink-0"
+                  className="font-mono text-xs shrink-0"
                   style={{ color: meta.color }}
                 >
                   {meta.tag}

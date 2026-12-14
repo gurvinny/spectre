@@ -39,7 +39,7 @@ export default function BoardsPage() {
         }
       />
       {!control && data && (
-        <p className="font-mono text-[0.66rem] text-ink-mute">
+        <p className="font-mono text-xs text-ink-mute">
           Read only. Board commands need SPECTRE_BOARD_CONTROL=true on the sensor.
         </p>
       )}
@@ -129,7 +129,7 @@ function Stat({ label, value, sub, color, testId }: {
       <dt className="eyebrow">{label}</dt>
       <dd className="font-mono text-sm tabular-nums break-words" data-testid={testId}
         style={{ color: color ?? "var(--color-ink)" }}>{value}</dd>
-      {sub && <dd className="font-mono text-[0.6rem] text-ink-mute break-words">{sub}</dd>}
+      {sub && <dd className="font-mono text-xs text-ink-mute break-words">{sub}</dd>}
     </div>
   );
 }
@@ -140,7 +140,7 @@ const REBOOT_ARM_MS = 5000;
 const inputCls =
   "font-mono text-xs bg-scope-bg border border-scope-line rounded-sm px-2 py-1.5 text-ink focus:border-phosphor min-w-0";
 const btnCls =
-  "flex items-center gap-1.5 font-mono text-[0.66rem] uppercase tracking-wider px-2.5 py-1.5 rounded-sm border disabled:opacity-50";
+  "flex items-center gap-1.5 font-mono text-micro uppercase tracking-label px-2.5 py-1.5 rounded-sm border disabled:opacity-50";
 
 function BoardControls({ board, onChange }: { board: Board; onChange: () => void }) {
   const [form, setForm] = useState<SetForm>({ channels: "", dwell: "", pin: "" });
@@ -221,7 +221,7 @@ function BoardControls({ board, onChange }: { board: Board; onChange: () => void
           <Send size={12} /> Apply
         </button>
       </div>
-      <p className="font-mono text-[0.66rem]" data-testid="board-result" role="status"
+      <p className="font-mono text-xs" data-testid="board-result" role="status"
         style={{ color: result ? (result.ok ? "var(--color-phosphor)" : "var(--color-alert)") : "var(--color-ink-mute)" }}>
         {result ? result.text
           : board.last_ack ? `${ackText(board.last_ack)} · ${timeAgo(board.last_ack.received_at)} ago`

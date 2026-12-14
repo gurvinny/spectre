@@ -38,7 +38,7 @@ export function PerfToggle({
             onClick={() => onMode(m.key)}
             aria-pressed={mode === m.key}
             className={cn(
-              "font-mono text-[0.6rem] tracking-wider px-2 py-0.5 transition-colors",
+              "font-mono text-xs px-2 py-0.5 transition-colors",
               mode === m.key
                 ? "text-scope-bg bg-phosphor"
                 : "text-ink-mute hover:text-ink",
@@ -49,7 +49,7 @@ export function PerfToggle({
         ))}
       </div>
       <span
-        className="inline-flex items-center gap-1 font-mono text-[0.58rem] tracking-wider px-1.5 py-0.5 rounded-sm border tabular-nums"
+        className="inline-flex items-center gap-1 font-mono text-xs px-1.5 py-0.5 rounded-sm border tabular-nums"
         style={{
           color: TIER_COLOR[tier],
           borderColor: `color-mix(in oklab, ${TIER_COLOR[tier]} 45%, transparent)`,
