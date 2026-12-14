@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ackText, boardLink, buildSetCommand, fmtFrac, fmtPct, fmtRate, levelColor, linkStat, linkText,
-  liveness, loadLevel, lossLevel, malformedLevel, parseChannels,
+  liveness, loadLevel, lossLevel, malformedLevel, parseChannels, pushSample, rxRates, RATE_SAMPLES,
 } from "@/lib/boards";
 import type { Board, BoardHealth } from "@/lib/types";
 
@@ -167,4 +167,34 @@ test("the firmware cell names native USB instead of a baud it does not use", () 
   assert.equal(linkText({ health: health(), firmware: fwOf() }), "921600 baud");
   assert.equal(linkText({ health: health(), firmware: fwOf({ baud: null }) }), "baud ?");
   assert.equal(linkText({ health: health(), firmware: null }), "baud ?");
+});
+
+test("a counter reading is kept only when the counter moved forward in time", () => {
+  const a = pushSample([], { t: 10, rx: 100 });
+  assert.deepEqual(a, [{ t: 10, rx: 100 }]);
+  assert.equal(pushSample(a, { t: 15, rx: 100 }), a);
+  assert.equal(pushSample(a, { t: 10, rx: 200 }), a);
+  assert.equal(pushSample(a, { t: 5, rx: 200 }), a);
+  assert.deepEqual(pushSample(a, { t: 15, rx: 150 }), [{ t: 10, rx: 100 }, { t: 15, rx: 150 }]);
+});
+
+test("a counter that goes down restarts the series", () => {
+  const a = [{ t: 10, rx: 100 }, { t: 15, rx: 150 }];
+  assert.deepEqual(pushSample(a, { t: 20, rx: 30 }), [{ t: 20, rx: 30 }]);
+});
+
+test("the series keeps the newest readings up to the cap", () => {
+  let s: { t: number; rx: number }[] = [];
+  for (let i = 1; i <= RATE_SAMPLES + 5; i++) s = pushSample(s, { t: i, rx: i * 10 });
+  assert.equal(s.length, RATE_SAMPLES);
+  assert.equal(s[s.length - 1].t, RATE_SAMPLES + 5);
+  assert.equal(s[0].t, 6);
+  assert.equal(pushSample([{ t: 1, rx: 1 }, { t: 2, rx: 2 }], { t: 3, rx: 3 }, 2)[0].t, 2);
+});
+
+test("rates are frames per second between readings", () => {
+  assert.deepEqual(rxRates([{ t: 0, rx: 0 }, { t: 5, rx: 250 }, { t: 10, rx: 300 }]), [50, 10]);
+  assert.deepEqual(rxRates([{ t: 0, rx: 0 }]), []);
+  assert.deepEqual(rxRates([]), []);
+  assert.deepEqual(rxRates([{ t: 5, rx: 0 }, { t: 5, rx: 10 }]), []);
 });

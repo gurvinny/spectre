@@ -38,7 +38,7 @@ test("both simulated boards report firmware, plan and health", async ({ page }) 
     // Simulated boards send only well-formed lines.
     await expect(c.getByTestId("board-malformed")).toHaveText("0");
   }
-  await expect(page.getByText("control on")).toBeVisible();
+  await expect(page.getByText("Control on")).toBeVisible();
 
   expect(faults.pageErrors).toEqual([]);
   expect(faults.consoleErrors.filter(isMeaningfulError)).toEqual([]);

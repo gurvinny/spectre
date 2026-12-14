@@ -144,3 +144,31 @@ export function ackText(ack: BoardAck | null | undefined): string {
   if (ack.ok === true) return `${ack.cmd ?? "command"} ok`;
   return `${ack.cmd ?? "command"} refused: ${ack.err ?? "unknown error"}`;
 }
+
+/** One reading of a board's cumulative received-frame counter. */
+export interface RxSample { t: number; rx: number }
+/** Readings kept per board for the rate sparkline. */
+export const RATE_SAMPLES = 60;
+
+/**
+ * Adds a counter reading. Only a changed counter is kept (telemetry arrives
+ * slower than the page polls); a counter that went down means the board
+ * restarted, so the series starts again from that reading.
+ */
+export function pushSample(prev: RxSample[], s: RxSample, max = RATE_SAMPLES): RxSample[] {
+  const last = prev[prev.length - 1];
+  if (last && (s.t <= last.t || s.rx === last.rx)) return prev;
+  if (last && s.rx < last.rx) return [s];
+  const next = [...prev, s];
+  return next.length > max ? next.slice(next.length - max) : next;
+}
+
+/** Frames per second between consecutive readings. */
+export function rxRates(samples: RxSample[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const dt = samples[i].t - samples[i - 1].t;
+    if (dt > 0) out.push((samples[i].rx - samples[i - 1].rx) / dt);
+  }
+  return out;
+}

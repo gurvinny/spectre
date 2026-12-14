@@ -4,15 +4,16 @@
  */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCcw, RefreshCw, Power, Send } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { usePoll } from "@/hooks/usePoll";
 import { Empty, Panel, Pill, Screen, SectionHeader } from "@/components/ui";
+import { Sparkline } from "@/components/viz/Sparkline";
 import { bandColor, compact, fmtUptime, timeAgo } from "@/lib/format";
 import {
   ackText, boardLink, buildSetCommand, fmtPct, levelColor, linkStat, linkText, liveness, lossLevel,
-  malformedLevel, type SetForm,
+  malformedLevel, pushSample, rxRates, type RxSample, type SetForm,
 } from "@/lib/boards";
 import type { Board, BoardAck, BoardsResponse } from "@/lib/types";
 
@@ -25,6 +26,22 @@ export default function BoardsPage() {
   }, []);
 
   const boards = data?.boards ?? [];
+  // Received-frame counter readings per board, for the rate sparkline.
+  const history = useRef<Map<string, RxSample[]>>(new Map());
+  const [series, setSeries] = useState<Map<string, number[]>>(new Map());
+  useEffect(() => {
+    if (!data) return;
+    const t = Date.now() / 1000;
+    const next = new Map<string, number[]>();
+    for (const b of data.boards) {
+      const rx = b.health.rx_total;
+      const prev = history.current.get(b.sensor_id) ?? [];
+      const h = rx != null ? pushSample(prev, { t, rx }) : prev;
+      history.current.set(b.sensor_id, h);
+      next.set(b.sensor_id, rxRates(h));
+    }
+    setSeries(next);
+  }, [data]);
   const control = data?.control_enabled ?? false;
 
   return (
@@ -34,12 +51,12 @@ export default function BoardsPage() {
         sub="Sniffer health"
         right={
           <Pill color={control ? "var(--color-rf-amber)" : "var(--color-ink-mute)"}>
-            control {control ? "on" : "off"}
+            Control {control ? "on" : "off"}
           </Pill>
         }
       />
       {!control && data && (
-        <p className="font-mono text-xs text-ink-mute">
+        <p className="text-sm text-muted">
           Read only. Board commands need SPECTRE_BOARD_CONTROL=true on the sensor.
         </p>
       )}
@@ -51,7 +68,7 @@ export default function BoardsPage() {
       )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 xl:gap-[var(--cc-gap)] items-start xl:min-h-0 xl:overflow-y-auto">
         {boards.map((b) => (
-          <BoardCard key={b.sensor_id} board={b} now={now}
+          <BoardCard key={b.sensor_id} board={b} now={now} rates={series.get(b.sensor_id) ?? []}
             control={control && b.controllable} onChange={refresh} />
         ))}
       </div>
@@ -59,9 +76,10 @@ export default function BoardsPage() {
   );
 }
 
-function BoardCard({ board, now, control, onChange }: {
-  board: Board; now: number; control: boolean; onChange: () => void;
+function BoardCard({ board, now, rates, control, onChange }: {
+  board: Board; now: number; rates: number[]; control: boolean; onChange: () => void;
 }) {
+  const current = rates.length ? rates[rates.length - 1] : null;
   const live = liveness(board.last_seen, now);
   const h = board.health;
   const fw = board.firmware;
@@ -82,7 +100,21 @@ function BoardCard({ board, now, control, onChange }: {
           </span>
         }
       >
-        <dl className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-6 gap-x-4 gap-y-2.5">
+        <div className="mb-4 pb-4 border-b border-line">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <span className="eyebrow">Received frames / s</span>
+            <span className="font-mono text-sm font-medium tabular-nums text-text">
+              {current != null ? Math.round(current).toLocaleString() : "—"}
+            </span>
+          </div>
+          <Sparkline
+            values={rates}
+            color={board.band ? bandColor(board.band) : undefined}
+            className="w-full h-14"
+            label={`${board.sensor_id} received frames per second, recent history`}
+          />
+        </div>
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3">
           <Stat label="Firmware"
             value={fw?.ver ? `${fw.ver}` : fw ? "original" : "—"}
             color={fw?.boot_missed ? levelColor("warn") : undefined}
@@ -127,9 +159,9 @@ function Stat({ label, value, sub, color, testId }: {
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
       <dt className="eyebrow">{label}</dt>
-      <dd className="font-mono text-sm tabular-nums break-words" data-testid={testId}
-        style={{ color: color ?? "var(--color-ink)" }}>{value}</dd>
-      {sub && <dd className="font-mono text-xs text-ink-mute break-words">{sub}</dd>}
+      <dd className="font-mono text-sm font-medium tabular-nums break-words" data-testid={testId}
+        style={{ color: color ?? "var(--spectre-text)" }}>{value}</dd>
+      {sub && <dd className="font-mono text-xs text-muted break-words">{sub}</dd>}
     </div>
   );
 }
@@ -138,9 +170,12 @@ function Stat({ label, value, sub, color, testId }: {
 const REBOOT_ARM_MS = 5000;
 
 const inputCls =
-  "font-mono text-xs bg-scope-bg border border-scope-line rounded-sm px-2 py-1.5 text-ink focus:border-phosphor min-w-0";
+  "h-9 font-mono text-sm bg-field border border-line rounded-[var(--spectre-control-radius)] px-2.5 text-text placeholder:text-muted outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 min-w-0";
 const btnCls =
-  "flex items-center gap-1.5 font-mono text-micro uppercase tracking-label px-2.5 py-1.5 rounded-sm border disabled:opacity-50";
+  "inline-flex items-center gap-1.5 h-9 px-3 rounded-[var(--spectre-control-radius)] text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50";
+const btnSecondary = `${btnCls} border border-line text-text hover:bg-field`;
+const btnDanger = `${btnCls} border border-[color-mix(in_oklab,var(--spectre-high)_45%,transparent)] text-high hover:bg-high-soft`;
+const btnPrimary = `${btnCls} bg-primary text-on-primary font-semibold hover:brightness-110`;
 
 function BoardControls({ board, onChange }: { board: Board; onChange: () => void }) {
   const [form, setForm] = useState<SetForm>({ channels: "", dwell: "", pin: "" });
@@ -181,22 +216,19 @@ function BoardControls({ board, onChange }: { board: Board; onChange: () => void
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <div className="mt-3 pt-3 border-t border-scope-line flex flex-col gap-2.5">
+    <div className="mt-4 pt-4 border-t border-line flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        <button className={btnCls} disabled={busy} data-testid="board-get-config"
-          style={{ color: "var(--color-phosphor)", borderColor: "var(--color-phosphor-dim)" }}
+        <button className={btnSecondary} disabled={busy} data-testid="board-get-config"
           onClick={() => send({ cmd: "get_config" })}>
-          <RefreshCw size={12} /> Get config
+          <RefreshCw size={14} aria-hidden="true" /> Get config
         </button>
-        <button className={btnCls} disabled={busy}
-          style={{ color: "var(--color-ink-dim)", borderColor: "var(--color-scope-line)" }}
+        <button className={btnSecondary} disabled={busy}
           onClick={() => send({ cmd: "reset_config" })}>
-          <RotateCcw size={12} /> Defaults
+          <RotateCcw size={14} aria-hidden="true" /> Defaults
         </button>
-        <button className={btnCls} disabled={busy} data-testid="board-reboot"
-          style={{ color: "var(--color-alert)", borderColor: "color-mix(in oklab, var(--color-alert) 50%, transparent)" }}
+        <button className={`${btnDanger} ml-auto`} disabled={busy} data-testid="board-reboot"
           onClick={() => (armed ? send({ cmd: "reboot" }) : setArmed(true))}>
-          <Power size={12} /> {armed ? "Confirm reboot" : "Reboot"}
+          <Power size={14} aria-hidden="true" /> {armed ? "Confirm reboot" : "Reboot"}
         </button>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
@@ -206,19 +238,18 @@ function BoardControls({ board, onChange }: { board: Board; onChange: () => void
             onChange={set("channels")} data-testid="board-set-channels" />
         </label>
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="eyebrow">Dwell</span>
-          <input className={inputCls} inputMode="numeric" placeholder="ms"
+          <span className="eyebrow">Dwell (ms)</span>
+          <input className={inputCls} inputMode="numeric" placeholder="e.g. 200"
             value={form.dwell} onChange={set("dwell")} data-testid="board-set-dwell" />
         </label>
         <label className="flex flex-col gap-1 min-w-0">
-          <span className="eyebrow">Pin</span>
-          <input className={inputCls} inputMode="numeric" placeholder="0=hop"
+          <span className="eyebrow">Pin (0 = hop)</span>
+          <input className={inputCls} inputMode="numeric" placeholder="e.g. 6"
             value={form.pin} onChange={set("pin")} data-testid="board-set-pin" />
         </label>
-        <button className={`${btnCls} col-span-2 sm:col-span-1 justify-center`} disabled={busy}
-          onClick={apply} data-testid="board-apply"
-          style={{ color: "var(--color-rf-amber)", borderColor: "color-mix(in oklab, var(--color-rf-amber) 50%, transparent)" }}>
-          <Send size={12} /> Apply
+        <button className={`${btnPrimary} col-span-2 sm:col-span-1 justify-center`} disabled={busy}
+          onClick={apply} data-testid="board-apply">
+          <Send size={14} aria-hidden="true" /> Apply
         </button>
       </div>
       <p className="font-mono text-xs" data-testid="board-result" role="status"
