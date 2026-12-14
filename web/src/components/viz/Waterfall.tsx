@@ -131,7 +131,8 @@ export function Waterfall({ frames, height = 340 }: { frames: Frame[]; height?: 
     ctx.fillStyle = muted;
     const every = Math.max(1, Math.ceil(22 / Math.max(colW, 1)));
     cols.forEach((col, i) => {
-      const keep = col.band === "2.4" ? (col.ch - 1) % every === 0 : (i - n24) % every === 0;
+      const k5 = i - n24;
+      const keep = col.band === "2.4" ? (col.ch - 1) % every === 0 : k5 % every === 0 || i === cols.length - 1;
       if (keep) ctx.fillText(String(col.ch), colX(i) + colW / 2, HEAD + plotH + FOOT / 2 + 1);
     });
 

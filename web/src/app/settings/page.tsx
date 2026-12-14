@@ -353,7 +353,7 @@ function Switch({ label, on, flip }: { label: string; on: boolean; flip: () => v
       onClick={flip}
       className={cn(
         "settings-switch w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-        on ? "bg-primary" : "bg-line-strong",
+        on ? "bg-primary" : "bg-[color-mix(in_oklab,var(--spectre-text-muted)_55%,transparent)]",
       )}
     >
       <span

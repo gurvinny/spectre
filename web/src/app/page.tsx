@@ -256,7 +256,7 @@ function SelectedDetection({ t }: { t: Threat | null }) {
         <div className="flex flex-col flex-1 min-h-0">
           <h3
             title={t.title}
-            className="font-display font-semibold text-text text-xl leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
+            className="font-display font-semibold text-text text-xl xl:[@media(max-height:800px)]:text-base leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
           >
             {t.title}
           </h3>

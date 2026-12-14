@@ -220,7 +220,7 @@ export function RadarPPI({
           {/* ring labels over the dots, haloed so a dot under one never hides it */}
           {ringLabels.map((l) => (
             <text
-              key={`t${l.db}`} x={l.box.x} y={l.box.y + FONT - 1} fontSize={FONT - 1}
+              key={`t${l.db}`} x={l.box.x} y={l.box.y + FONT - 1} fontSize={FONT}
               fill="var(--spectre-text-muted)" stroke="var(--spectre-surface)" strokeWidth={3}
               paintOrder="stroke" strokeLinejoin="round"
             >

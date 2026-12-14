@@ -234,7 +234,7 @@ function BoardControls({ board, onChange }: { board: Board; onChange: () => void
       <div className="grid grid-cols-2 sm:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-end">
         <label className="flex flex-col gap-1 min-w-0 col-span-2 sm:col-span-1">
           <span className="eyebrow">Channels</span>
-          <input className={inputCls} placeholder="36, 40, 44" value={form.channels}
+          <input className={inputCls} placeholder={board.band?.startsWith("5") ? "36, 40, 44" : "1, 6, 11"} value={form.channels}
             onChange={set("channels")} data-testid="board-set-channels" />
         </label>
         <label className="flex flex-col gap-1 min-w-0">

@@ -67,10 +67,10 @@ function Inventory() {
               onClick={() => setScope(s.id)}
               aria-pressed={scope === s.id}
               className={cn(
-                "font-mono text-micro uppercase tracking-label px-2 py-1 rounded-sm border",
+                "h-8 px-3 rounded-[var(--spectre-control-radius)] text-ui font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
                 scope === s.id
-                  ? "border-phosphor-dim text-phosphor bg-phosphor/10"
-                  : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",
+                  ? "bg-primary-soft text-primary"
+                  : "text-muted hover:text-text hover:bg-field",
               )}
             >
               {s.label}
