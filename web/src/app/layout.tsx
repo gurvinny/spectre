@@ -1,28 +1,21 @@
 /**
- * Root layout: loads the type system (Space Grotesk titles, Inter UI,
- * IBM Plex Mono data), applies the saved theme before paint, mounts the gate.
+ * Root layout: loads the type system (Geist for UI and titles, Geist Mono for
+ * data), applies the saved theme before paint, mounts the gate.
  * Author: gurvinny
  */
 import type { Metadata } from "next";
-import { Space_Grotesk, Inter, IBM_Plex_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthGate } from "@/components/AuthGate";
 import { ThemeProvider, themeBootstrap } from "@/components/ThemeProvider";
 
-const spaceGrotesk = Space_Grotesk({
-  weight: ["500", "600", "700"],
+const geist = Geist({
   subsets: ["latin"],
-  variable: "--font-space-grotesk",
+  variable: "--font-geist",
 });
-const inter = Inter({
-  weight: ["300", "400", "500", "600"],
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-inter",
-});
-const plexMono = IBM_Plex_Mono({
-  weight: ["400", "500", "600"],
-  subsets: ["latin"],
-  variable: "--font-plex-mono",
+  variable: "--font-geist-mono",
 });
 
 export const metadata: Metadata = {
@@ -40,7 +33,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${spaceGrotesk.variable} ${inter.variable} ${plexMono.variable}`}
+      className={`${geist.variable} ${geistMono.variable}`}
     >
       <head>
         {/* Apply the saved theme before first paint so there is no flash. */}

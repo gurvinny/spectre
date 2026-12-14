@@ -5,14 +5,13 @@
  * --color-* names (Tailwind utilities, ECharts and the 3D scene) onto these
  * values, so every surface follows one attribute swap.
  *
- * Dark is built for OLED (pure black canvas, so idle pixels stay off) and still
- * reads on LCD: panels sit a visible step above the canvas, borders carry the
+ * Dark uses a pure black canvas and still reads on LCD: panels sit a visible step above the canvas, borders carry the
  * separation instead of black-on-black contrast, and no large area is white.
  */
 html {
-  --spectre-font-ui: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --spectre-font-display: var(--font-space-grotesk), var(--spectre-font-ui);
-  --spectre-font-data: var(--font-plex-mono), ui-monospace, monospace;
+  --spectre-font-ui: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --spectre-font-display: var(--spectre-font-ui);
+  --spectre-font-data: var(--font-geist-mono), ui-monospace, monospace;
 
   --spectre-gutter: clamp(1rem, 2vw, 1.75rem);
   --spectre-panel-padding: clamp(1rem, 1.67vw, 1.5rem);

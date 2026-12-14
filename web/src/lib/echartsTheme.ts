@@ -45,7 +45,7 @@ export function readPalette(): Palette {
     line: v("--color-scope-line", "#263542"),
     panel: v("--color-scope-panel", "#0f1620"),
     bg: v("--color-scope-bg", "#0a0e12"),
-    mono: v("--font-plex-mono", "ui-monospace, monospace"),
+    mono: v("--spectre-font-data", "ui-monospace, monospace"),
     sev: {
       critical: v("--color-sev-critical", "#ff4d5e"),
       high: v("--color-sev-high", "#ff8a3d"),

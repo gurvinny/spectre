@@ -16,7 +16,7 @@ import {
 import type { AccessPoint, Device, Frame } from "@/lib/types";
 
 const FONT = 11;
-const CHAR_W = 6.7; // Plex Mono at 11px
+const CHAR_W = 6.7; // data mono (0.6em advance) at 11px
 const BAND_LABEL_H = 18;
 const LEGEND_H = 34; // two lines
 const EDGE_PAD = 8;

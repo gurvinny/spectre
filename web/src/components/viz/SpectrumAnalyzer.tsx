@@ -76,7 +76,7 @@ export function SpectrumAnalyzer({
       const violet = css("--color-violet", "#9b8cff");
       const grid = css("--color-scope-grid", "#1e2a35");
       const mute = css("--color-ink-mute", "#5b6b78");
-      const mono = css("--font-plex-mono", "monospace");
+      const mono = css("--spectre-font-data", "monospace");
 
       ctx!.clearRect(0, 0, w, h);
       const padB = 16; // room for channel labels
