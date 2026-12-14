@@ -13,7 +13,7 @@ import { Search, ShieldCheck, ShieldPlus, Bell, BellOff } from "lucide-react";
 import { usePoll } from "@/hooks/usePoll";
 import { api } from "@/lib/api";
 import { Panel, Pill, Empty, Screen, SectionHeader } from "@/components/ui";
-import { rssiColor, timeAgo, compact, bandColor } from "@/lib/format";
+import { rssiColor, timeAgo, bandColor } from "@/lib/format";
 import type { AccessPoint, Device } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -185,28 +185,34 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
               {rows.map((a) => {
                 const trusted = isTrusted(a);
                 return (
-                  <tr key={a.bssid}>
+                  <tr key={a.bssid} className="group">
                     <td className="text-ink">{a.ssid || <span className="text-ink-mute">‹hidden›</span>}</td>
                     <td className="text-ink-dim">{a.bssid}</td>
                     <td style={{ color: bandColor(a.band) }}>{a.band.replace("GHz", "G")}</td>
                     <td className="text-ink-mute">{a.channels || "—"}</td>
                     <td style={{ color: rssiColor(a.last_rssi) }}>{a.last_rssi ?? "—"}</td>
-                    <td className="tabular-nums">{compact(a.beacons)}</td>
+                    <td className="tabular-nums">{a.beacons.toLocaleString()}</td>
                     <td className="text-ink-mute">{timeAgo(a.last_seen)}</td>
                     <td>
-                      <button
-                        onClick={() => toggleTrust(a)}
-                        title={trusted ? "Remove from evil-twin allowlist" : "Add to evil-twin allowlist"}
-                        className={cn(
-                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-xs",
-                          trusted
-                            ? "border-phosphor-dim text-phosphor bg-phosphor/10"
-                            : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",
+                      <span className="inline-flex items-center gap-2 min-h-7">
+                        {trusted && (
+                          <ShieldCheck size={15} className="text-primary shrink-0" aria-label="Trusted" role="img" />
                         )}
-                      >
-                        {trusted ? <ShieldCheck size={12} /> : <ShieldPlus size={12} />}
-                        {trusted ? "TRUSTED" : "TRUST"}
-                      </button>
+                        <button
+                          onClick={() => toggleTrust(a)}
+                          aria-pressed={trusted}
+                          aria-label={`${trusted ? "Remove" : "Add"} ${a.ssid || a.bssid} ${trusted ? "from" : "to"} the evil-twin allowlist`}
+                          title={trusted ? "Remove from evil-twin allowlist" : "Add to evil-twin allowlist"}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 h-7 px-2 rounded-[var(--spectre-control-radius)] border border-line text-xs font-medium",
+                            "text-muted hover:text-text hover:bg-field focus-visible:outline-2 focus-visible:outline-primary",
+                            "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity",
+                          )}
+                        >
+                          {trusted ? null : <ShieldPlus size={13} aria-hidden="true" />}
+                          {trusted ? "Untrust" : "Trust"}
+                        </button>
+                      </span>
                     </td>
                   </tr>
                 );
@@ -295,7 +301,7 @@ function DeviceTable({
                       <span style={{ color: rssiColor(d.last_rssi) }}>{d.last_rssi ?? "—"}</span>
                       <span className="text-ink-mute text-xs"> ({d.min_rssi}/{d.max_rssi})</span>
                     </td>
-                    <td className="tabular-nums">{compact(d.frames)}</td>
+                    <td className="tabular-nums">{d.frames.toLocaleString()}</td>
                     <td className="text-ink-mute">{timeAgo(d.first_seen)}</td>
                     <td className="text-ink-mute">{timeAgo(d.last_seen)}</td>
                     <td>
