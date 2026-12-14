@@ -14,7 +14,7 @@ import { usePresence } from "@/hooks/usePresence";
 import { cn } from "@/lib/utils";
 import { useElementSize } from "@/hooks/useElementSize";
 import {
-  INNER_RADIUS, MAX_CONTACTS, RSSI_EDGE, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, LEGEND_LINE, MAX_CONTACTS, RSSI_EDGE, SIDE_KEY_W, keyLine, radarKeyLayout, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
   type Box,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
@@ -22,9 +22,7 @@ import type { AccessPoint, Device, Frame } from "@/lib/types";
 const FONT = 11;
 const CHAR_W = 6.7; // data mono (0.6em advance) at 11px
 const BAND_LABEL_H = 18;
-const LEGEND_H = 34; // two lines
 const EDGE_PAD = 8;
-const SIDE_KEY_W = 128;
 /** How long a dropped contact takes to fade out, in ms (matches .radar-blip opacity). */
 const EXIT_MS = 450;
 
@@ -83,10 +81,9 @@ export function RadarPPI({
 
   const w = box.width;
   const h = height ?? box.height;
-  // Wide, short panels (the Command Center row) put the key beside the disc;
-  // otherwise it sits above (bands) and below (legend).
-  const side = w - h >= SIDE_KEY_W;
-  const discH = side ? h : h - BAND_LABEL_H - LEGEND_H;
+  const { side, legendH } = radarKeyLayout(w, h, hidden);
+  const oneLine = legendH === LEGEND_LINE + 4;
+  const discH = side ? h : h - BAND_LABEL_H - legendH;
   const size = Math.max(0, side ? Math.min(h, w - SIDE_KEY_W) : Math.min(w, discH));
   const R = Math.max(0, size / 2 - EDGE_PAD);
   const cx = side ? size / 2 : w / 2;
@@ -106,7 +103,7 @@ export function RadarPPI({
     if (db === RSSI_EDGE) continue;
     const text = db === RSSI_RINGS[RSSI_RINGS.length - 1] ? `${db} dBm` : String(db);
     const prev = ringLabels[ringLabels.length - 1];
-    if (prev && r - prev.r < FONT + 3) continue;
+    if (prev && r - prev.r < FONT + 2) continue; // boxes are FONT + 2 tall: never overlap
     ringLabels.push({ db, r, text, box: { x: cx + 3, y: cy + r - FONT - 1, w: text.length * CHAR_W, h: FONT + 2 } });
   }
 
@@ -260,13 +257,17 @@ export function RadarPPI({
               {hidden > 0 && <text y={4 * 17} fill="var(--spectre-text-muted)">{`+${hidden} not shown`}</text>}
             </g>
           ) : (
-            <g transform={`translate(${cx}, ${h - 21})`} fontSize={FONT} textAnchor="middle" fill="var(--spectre-text-muted)">
+            <g
+              transform={`translate(${cx}, ${h - legendH + LEGEND_LINE - 2})`}
+              fontSize={FONT} textAnchor="middle" fill="var(--spectre-text-muted)"
+            >
               <text>
                 <tspan fill={COLOR["2.4"]}>●</tspan> 2.4 GHz{"  "}
                 <tspan fill={COLOR["5"]}>●</tspan> 5 GHz{"  "}
                 <tspan fill={COLOR.flagged}>●</tspan> flagged
+                {oneLine && keyLine(hidden).slice(keyLine(0).indexOf(" · edge"))}
               </text>
-              <text y={15}>{`edge -90 dBm${hidden > 0 ? ` · +${hidden} not shown` : ""}`}</text>
+              {!oneLine && <text y={LEGEND_LINE}>{`edge -90 dBm${hidden > 0 ? ` · +${hidden} not shown` : ""}`}</text>}
             </g>
           )}
           {!contacts.length && (

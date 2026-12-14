@@ -61,15 +61,15 @@ export default function LivePage() {
     <Screen>
       <div className="flex flex-col gap-3 shrink-0 md:flex-row md:items-center md:flex-wrap">
         <SectionHeader title="Live Feed" sub="Raw frame stream" />
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 md:ml-auto">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap items-center gap-2 md:ml-auto">
           <Segmented label="Band" options={BANDS} value={band} onChange={setBand} className="col-span-2 sm:col-span-1" />
-          <Select label="Frame type" options={TYPES} value={type} onChange={setType} className="col-span-2 sm:col-span-1 sm:w-48" />
+          <Select label="Frame type" options={TYPES} value={type} onChange={setType} className="sm:w-48" />
           <button
             type="button"
             onClick={togglePause}
             aria-pressed={paused}
             className={cn(
-              "col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 text-ui font-medium px-3 min-h-11 md:min-h-10 rounded-[var(--spectre-control-radius)] border transition-colors",
+              "flex items-center justify-center gap-1.5 text-ui font-medium px-3 min-h-11 md:min-h-10 rounded-[var(--spectre-control-radius)] border transition-colors",
               paused
                 ? "border-rf-amber text-rf-amber"
                 : "border-line text-text hover:border-primary",
@@ -81,7 +81,7 @@ export default function LivePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 xl:gap-[var(--cc-gap)] shrink-0">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 xl:gap-[var(--cc-gap)] shrink-0">
         <RateTile label="All boards" sub="combined capture" fps={fps} color="var(--color-ink)" />
         {boards.map((b) => (
           <RateTile
@@ -122,18 +122,19 @@ function RateTile({ label, sub, fps, color, online = true }: {
 }) {
   const shown = useCountUp(fps, 700);
   return (
-    <div className="panel flex items-center gap-3 px-4 py-3" data-testid="board-fps">
+    // Phone: three compact tiles in one row (name over rate); wider: one line each.
+    <div className="panel min-w-0 flex flex-col items-start gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3" data-testid="board-fps">
       <span
-        className={cn("w-2 h-2 rounded-full shrink-0", online && fps > 0 && "armed-dot")}
+        className={cn("max-sm:hidden w-2 h-2 rounded-full shrink-0", online && fps > 0 && "armed-dot")}
         style={{ background: online ? color : "var(--color-ink-mute)" }}
         aria-hidden="true"
       />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 w-full sm:flex-1">
         <p className="font-mono text-xs text-ink truncate">{label}</p>
-        <p className="font-mono text-xs text-ink-mute truncate">{sub}</p>
+        <p className="max-sm:hidden font-mono text-xs text-ink-mute truncate">{sub}</p>
       </div>
-      <p className="font-display tabular-nums leading-none text-right shrink-0" aria-label={`${fps.toFixed(1)} frames per second`}>
-        <span className="text-2xl font-semibold" style={{ color: online ? color : "var(--color-ink-mute)" }}>{shown.toFixed(1)}</span>
+      <p className="font-display tabular-nums leading-none sm:text-right shrink-0" aria-label={`${fps.toFixed(1)} frames per second`}>
+        <span className="text-xl sm:text-2xl font-semibold" style={{ color: online ? color : "var(--color-ink-mute)" }}>{shown.toFixed(1)}</span>
         <span className="ml-1 font-mono text-xs text-ink-mute">fps</span>
       </p>
     </div>

@@ -403,7 +403,7 @@ function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: num
         <li
           key={f.seq}
           style={{ ["--frame-tint" as string]: entryTint(f) }}
-          className={cn("border-t border-line first:border-t-0 py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
+          className={cn("border-t border-line first:border-t-0 py-2.5 pl-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
         >
           <span className="text-ui font-semibold text-text truncate">{f.ssid || f.src || "—"}</span>
           <span className="text-xs text-muted">{f.type.charAt(0) + f.type.slice(1).toLowerCase().replace("_", " ")}</span>
@@ -482,7 +482,7 @@ export default function CommandCenterPage() {
 
   return (
     <div
-      className="cc flex flex-col gap-4 xl:grid xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(0,1fr)] xl:gap-[var(--cc-gap)] w-full"
+      className="cc flex flex-col gap-4 xl:grid xl:h-[min(calc(100dvh-var(--spectre-desktop-header-height)-2*var(--cc-margin)),var(--stage-h))] xl:grid-cols-12 xl:grid-rows-[auto_auto_minmax(0,1.4fr)_minmax(15.5rem,1fr)] xl:gap-[var(--cc-gap)] w-full"
     >
       {/* title block */}
       <div className="xl:col-span-12 flex flex-col gap-3.5 md:flex-row md:items-end md:justify-between">

@@ -57,4 +57,11 @@ export const MUTATIONS = [
    "a moving contact covers RADIUS_EASE of the gap per update"],
   ["new-contact-at-centre", "  if (prev === undefined) return next;", "  if (prev === undefined) return 0;",
    "a new contact is drawn on its reading"],
+  ["key-ignores-label-room", "  if (w - h >= SIDE_KEY_W + LABEL_ROOM) return", "  if (w - h >= SIDE_KEY_W) return", "the key goes beside the disc only when labels keep room too"],
+  ["key-side-strict", "  if (w - h >= SIDE_KEY_W + LABEL_ROOM) return", "  if (w - h > SIDE_KEY_W + LABEL_ROOM) return", "the key goes beside the disc only when labels keep room too"],
+  ["key-never-one-line", "  const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;", "  const lines = 2;", "the key goes beside the disc only when labels keep room too"],
+  ["key-one-line-strict", "  const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;", "  const lines = w > keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;", "the key goes beside the disc only when labels keep room too"],
+  ["key-no-pad", "  return { side: false, legendH: lines * LEGEND_LINE + 4 };", "  return { side: false, legendH: lines * LEGEND_LINE };", "the key goes beside the disc only when labels keep room too"],
+  ["key-ignores-hidden", "  const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;", "  const lines = w >= keyLine(0).length * KEY_CHAR_W ? 1 : 2;", "the key goes beside the disc only when labels keep room too"],
+  ["key-count-always", '${hidden > 0 ? ` · +${hidden}` : ""}', '${` · +${hidden}`}', "the one-line key carries the not-shown count only when there is one"],
 ];

@@ -309,15 +309,22 @@
 
 }
 
-/* Live stream grid. Phone: time type src ssid. md adds band ch rssi dst,
-   xl adds bssid. Cells sit directly in the grid (rows are display:contents). */
+/* Live stream grid. Phone: time type and one SSID-or-source column; sm splits
+   source and SSID, md adds band ch rssi dst, xl adds bssid. Address columns grow
+   with the panel so a wide screen spreads them instead of leaving SSID a void.
+   Cells sit directly in the grid (rows are display:contents). */
 .frame-grid {
   display: grid;
-  grid-template-columns: 8ch 10ch 17ch minmax(0, 1fr);
+  grid-template-columns: 8ch 10ch minmax(0, 1fr);
   column-gap: 0.5rem;
   white-space: nowrap;
 }
-.frame-grid .fg-md, .frame-grid .fg-xl { display: none; }
+.frame-grid .fg-sm, .frame-grid .fg-md, .frame-grid .fg-xl { display: none; }
+@media (min-width: 640px) {
+  .frame-grid { grid-template-columns: 8ch 10ch 17ch minmax(0, 1fr); }
+  .frame-grid .fg-sm { display: block; }
+  .frame-grid .fg-phone { display: none; }
+}
 .frame-grid > .frame-row > span { padding-block: 1px; }
 .frame-grid > .frame-row:hover > span { background: var(--spectre-field); }
 @media (min-width: 768px) {
@@ -325,7 +332,10 @@
   .frame-grid .fg-md { display: block; }
 }
 @media (min-width: 1280px) {
-  .frame-grid { grid-template-columns: 8ch 4ch 3ch 10ch 4ch 17ch 17ch 17ch minmax(8ch, 1fr); column-gap: 1.25rem; }
+  .frame-grid {
+    grid-template-columns: 8ch 4ch 3ch 10ch 4ch minmax(17ch, 1fr) minmax(17ch, 1fr) minmax(17ch, 1fr) minmax(8ch, 1.5fr);
+    column-gap: 1.25rem;
+  }
   .frame-grid .fg-xl { display: block; }
 }
 

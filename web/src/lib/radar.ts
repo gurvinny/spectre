@@ -201,3 +201,28 @@ export function easeRadius(prev: number | undefined, next: number, k = RADIUS_EA
   if (prev === undefined) return next;
   return prev + (next - prev) * k;
 }
+
+/** Width the side key takes beside the disc, in px. */
+export const SIDE_KEY_W = 128;
+/** Room each side of the disc for contact labels before a side key is worth it. */
+export const LABEL_ROOM = 72;
+/** One line of the key below the disc, in px. */
+export const LEGEND_LINE = 15;
+/** Advance of one character of the 11px data font. */
+export const KEY_CHAR_W = 6.7;
+/** The one-line key, with the count of contacts not drawn when there are any. */
+export function keyLine(hidden: number): string {
+  return `● 2.4 GHz  ● 5 GHz  ● flagged · edge -90 dBm${hidden > 0 ? ` · +${hidden}` : ""}`;
+}
+
+/**
+ * Where the radar's key goes. Beside the disc only when the panel is wide enough
+ * to keep label room as well (a side key on a short, wide panel squeezes every
+ * label into the disc's square); otherwise below, on one line when it fits, so
+ * labels may use the panel's full width either side of the disc.
+ */
+export function radarKeyLayout(w: number, h: number, hidden = 0): { side: boolean; legendH: number } {
+  if (w - h >= SIDE_KEY_W + LABEL_ROOM) return { side: true, legendH: 0 };
+  const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;
+  return { side: false, legendH: lines * LEGEND_LINE + 4 };
+}

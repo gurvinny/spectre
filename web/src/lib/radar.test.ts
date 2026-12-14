@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  INNER_RADIUS, RADIUS_EASE, apChannel, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, LABEL_ROOM, LEGEND_LINE, KEY_CHAR_W, RADIUS_EASE, keyLine, SIDE_KEY_W, apChannel, radarKeyLayout, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
 
@@ -135,4 +135,27 @@ test("a moving contact covers RADIUS_EASE of the gap per update", () => {
   assert.equal(easeRadius(0.5, 0.5), 0.5);
   assert.equal(easeRadius(0.25, 0.75, 1), 0.75);
   assert.equal(easeRadius(0.25, 0.75, 0), 0.25);
+});
+
+test("the key goes beside the disc only when labels keep room too", () => {
+  // Command Center at 1280x720 (366x180): below, on one line, labels use the full width.
+  assert.deepEqual(radarKeyLayout(366, 180), { side: false, legendH: LEGEND_LINE + 4 });
+  // Exactly enough width for the key plus label room: beside.
+  assert.deepEqual(radarKeyLayout(180 + SIDE_KEY_W + LABEL_ROOM, 180), { side: true, legendH: 0 });
+  assert.equal(radarKeyLayout(180 + SIDE_KEY_W + LABEL_ROOM - 1, 180).side, false);
+  // Width for the key alone is not enough any more.
+  assert.equal(radarKeyLayout(180 + SIDE_KEY_W, 180).side, false);
+  // A narrow panel wraps the key onto two lines.
+  const one = keyLine(0).length * KEY_CHAR_W;
+  assert.equal(radarKeyLayout(one, 400).legendH, LEGEND_LINE + 4);
+  assert.equal(radarKeyLayout(Math.ceil(one), 400).legendH, LEGEND_LINE + 4);
+  assert.equal(radarKeyLayout(Math.ceil(one) - 1, 400).legendH, 2 * LEGEND_LINE + 4);
+  // The not-shown count lengthens the line: a width that fits the bare key wraps with it.
+  assert.equal(radarKeyLayout(Math.ceil(one), 400, 467).legendH, 2 * LEGEND_LINE + 4);
+  assert.equal(radarKeyLayout(keyLine(467).length * KEY_CHAR_W, 400, 467).legendH, LEGEND_LINE + 4);
+});
+
+test("the one-line key carries the not-shown count only when there is one", () => {
+  assert.equal(keyLine(0), "● 2.4 GHz  ● 5 GHz  ● flagged · edge -90 dBm");
+  assert.equal(keyLine(467), "● 2.4 GHz  ● 5 GHz  ● flagged · edge -90 dBm · +467");
 });
