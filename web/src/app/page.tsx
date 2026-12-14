@@ -258,7 +258,7 @@ function SelectedDetection({ t }: { t: Threat | null }) {
         <div className="flex flex-col flex-1 min-h-0">
           <h3
             title={t.title}
-            className="font-display font-semibold text-text text-xl xl:[@media(max-height:800px)]:text-base leading-snug tracking-[-0.01em] line-clamp-2 [overflow-wrap:anywhere]"
+            className="font-display font-semibold text-text text-xl xl:[@media(max-height:800px)]:text-base leading-snug tracking-[-0.01em] line-clamp-2 xl:[@media(max-height:800px)]:line-clamp-1 [overflow-wrap:anywhere]"
           >
             {t.title}
           </h3>
@@ -275,7 +275,7 @@ function SelectedDetection({ t }: { t: Threat | null }) {
               </div>
             ))}
           </dl>
-          <div className="mt-auto pt-3 xl:pt-[calc(var(--cc-pad)*0.6)]">
+          <div className="mt-auto pt-3 xl:pt-[calc(var(--cc-pad)*0.6)] xl:[@media(max-height:800px)]:pt-1">
             <Link
               href={t.id != null ? `/threats?id=${t.id}` : "/threats"}
               className="flex items-center justify-center gap-2 w-full h-11 xl:h-[var(--cc-button)] rounded-[var(--spectre-control-radius)] bg-primary text-on-primary text-sm font-semibold hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -403,7 +403,7 @@ function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: num
         <li
           key={f.seq}
           style={{ ["--frame-tint" as string]: entryTint(f) }}
-          className={cn("border-t border-line first:border-t-0 py-2.5 pl-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
+          className={cn("border-t border-line first:border-t-0 py-2.5 px-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5", animate && "frame-in")}
         >
           <span className="text-ui font-semibold text-text truncate">{f.ssid || f.src || "—"}</span>
           <span className="text-xs text-muted">{f.type.charAt(0) + f.type.slice(1).toLowerCase().replace("_", " ")}</span>
@@ -523,7 +523,19 @@ export default function CommandCenterPage() {
         title="Detection queue"
         labelledBy="cc-queue"
         sub={`${queue.length} recent detection${queue.length === 1 ? "" : "s"}`}
-        right={<Select label="Severity" value={severity} onChange={setSeverity} options={SEVERITIES} className="w-[8.75rem]" />}
+        right={
+          <>
+            {/* desktop: the link rides in the head so the rows get its height */}
+            <Link
+              href="/threats"
+              className="max-xl:hidden inline-flex items-center gap-1.5 h-[var(--cc-control)] px-2 rounded-[var(--spectre-control-radius)] text-ui font-medium text-primary hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              View all
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
+            <Select label="Severity" value={severity} onChange={setSeverity} options={SEVERITIES} className="w-[8.75rem]" />
+          </>
+        }
         className="xl:col-span-8"
       >
         <div ref={queueRef} className="xl:flex-1 xl:min-h-0 overflow-hidden">
@@ -535,10 +547,10 @@ export default function CommandCenterPage() {
             <QueueList rows={queueRows} selected={selectedKey} onSelect={setChosen} />
           )}
         </div>
-        <div className="pt-3 xl:pt-[calc(var(--cc-pad)*0.5)]">
+        <div className="pt-3 xl:hidden">
           <Link
             href="/threats"
-            className="inline-flex items-center gap-2 h-10 xl:h-8 px-3.5 rounded-[var(--spectre-control-radius)] border border-line text-sm xl:text-ui font-medium text-primary hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
+            className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[var(--spectre-control-radius)] border border-line text-sm xl:text-ui font-medium text-primary hover:bg-field focus-visible:outline-2 focus-visible:outline-primary"
           >
             View all detections
             <ArrowUpRight size={15} aria-hidden="true" />

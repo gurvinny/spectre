@@ -7,9 +7,9 @@
  */
 import { cn } from "@/lib/utils";
 
-/** Full lockup: mark plus wordmark (400 × 80 artwork). `height` in px. */
+/** Full lockup: mark plus wordmark (230 × 64 artwork). `height` in px. */
 export function SpectreLockup({ height = 28, className }: { height?: number; className?: string }) {
-  const width = height * 5;
+  const width = Math.round((height * 230) / 64);
   return (
     <span className={cn("inline-flex shrink-0", className)} style={{ height, width }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -20,7 +20,7 @@ export function SpectreLockup({ height = 28, className }: { height?: number; cla
   );
 }
 
-/** The PEAK mark alone (square artwork). */
+/** The mark alone (square artwork). */
 export function PeakMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
     <span className={cn("inline-flex shrink-0", className)} style={{ height: size, width: size }} aria-hidden="true">

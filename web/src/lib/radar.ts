@@ -226,3 +226,13 @@ export function radarKeyLayout(w: number, h: number, hidden = 0): { side: boolea
   const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;
   return { side: false, legendH: lines * LEGEND_LINE + 4 };
 }
+
+/**
+ * The order contacts bid for a label: flagged first, then those labelled last
+ * time, then the rest, each group in list order. Keeping last time's labels
+ * stops the few labels hopping between contacts (and fading) on every update.
+ */
+export function labelOrder(items: { id: string; flagged: boolean }[], prev: ReadonlySet<string>): number[] {
+  const rank = (i: number) => (items[i].flagged ? 0 : prev.has(items[i].id) ? 1 : 2);
+  return items.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
+}

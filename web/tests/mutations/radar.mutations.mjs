@@ -64,4 +64,7 @@ export const MUTATIONS = [
   ["key-no-pad", "  return { side: false, legendH: lines * LEGEND_LINE + 4 };", "  return { side: false, legendH: lines * LEGEND_LINE };", "the key goes beside the disc only when labels keep room too"],
   ["key-ignores-hidden", "  const lines = w >= keyLine(hidden).length * KEY_CHAR_W ? 1 : 2;", "  const lines = w >= keyLine(0).length * KEY_CHAR_W ? 1 : 2;", "the key goes beside the disc only when labels keep room too"],
   ["key-count-always", '${hidden > 0 ? ` · +${hidden}` : ""}', '${` · +${hidden}`}', "the one-line key carries the not-shown count only when there is one"],
+  ["labels-not-sticky", "prev.has(items[i].id) ? 1 : 2", "prev.has(items[i].id) ? 2 : 2", "labels stay with last update's contacts unless a flagged one needs the room"],
+  ["labels-flag-not-first", "(items[i].flagged ? 0 : prev", "(items[i].flagged ? 1 : prev", "labels stay with last update's contacts unless a flagged one needs the room"],
+  ["labels-unstable-ties", "rank(a) - rank(b) || a - b", "rank(a) - rank(b) || b - a", "labels stay with last update's contacts unless a flagged one needs the room"],
 ];

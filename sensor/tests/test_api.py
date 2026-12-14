@@ -9,6 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from unittest import mock
 
+from spectre import __version__
 from spectre.api import (DEFAULT_WEB_ORIGINS, MIN_PASSWORD, SESSION_COOKIE,
                          FailureLimiter, create_app, web_origins)
 from spectre.config import Config
@@ -24,7 +25,7 @@ AP = "00:00:5E:00:53:01"
 
 DATA_ROUTES = ["/api/overview", "/api/frames", "/api/devices", "/api/access-points",
                "/api/search?q=x", "/api/threats", "/api/threats/1", "/api/channels", "/api/summaries",
-               "/api/settings", "/api/known-networks", "/api/muted-devices"]
+               "/api/settings", "/api/known-networks", "/api/muted-devices", "/api/version"]
 
 
 class ApiCase(unittest.TestCase):
@@ -57,6 +58,13 @@ class TestSetupAndLogin(ApiCase):
     def test_health_and_status_are_public(self):
         self.assertEqual(self.client.get("/health").json()["status"], "ok")
         self.assertEqual(self.client.get("/api/status").json()["setup_complete"], False)
+
+    def test_public_routes_do_not_disclose_the_version(self):
+        self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
+        self.assertEqual(self.client.get("/api/status").json(), {"setup_complete": False})
+        self.setup_admin()
+        self.assertEqual(self.client.get("/api/status").json(), {"setup_complete": True})
+        self.assertEqual(self.client.get("/api/version").json(), {"version": __version__})
 
     def test_every_data_route_needs_a_session(self):
         self.setup_admin()

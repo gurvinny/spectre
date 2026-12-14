@@ -83,8 +83,8 @@ function DesktopHeader() {
   const modKey = useModKey();
   return (
     <header className="hidden xl:flex sticky top-0 z-30 h-[var(--spectre-desktop-header-height)] items-center gap-8 px-[var(--spectre-gutter)] bg-chrome border-b border-line">
-      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
-        <SpectreLockup height={28} />
+      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0 flex items-center">
+        <SpectreLockup height={32} />
       </Link>
       <nav aria-label="Primary" className="flex items-center gap-1 min-w-0">
         {DESKTOP_NAV.map(({ href, label }) => {
@@ -145,8 +145,8 @@ function MobileHeader({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => v
     "h-11 w-11 inline-flex items-center justify-center rounded-[var(--spectre-control-radius)] border-2 border-line bg-chrome text-text hover:bg-field";
   return (
     <header className="xl:hidden sticky top-0 z-30 h-[var(--spectre-mobile-header-height)] flex items-center gap-2 px-4 bg-chrome border-b border-line">
-      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0">
-        <SpectreLockup height={22} />
+      <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0 flex items-center">
+        <SpectreLockup height={24} />
       </Link>
       <LinkPill />
       <div className="ml-auto flex items-center gap-1.5">

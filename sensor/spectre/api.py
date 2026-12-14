@@ -156,13 +156,18 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         return False
 
     # ── public / gate ──────────────────────────────────────────────────
+    # Public routes say nothing about the build: the version is behind login.
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok"}
 
     @app.get("/api/status")
     def status() -> dict:
-        return {"setup_complete": store.has_users(), "version": __version__}
+        return {"setup_complete": store.has_users()}
+
+    @app.get("/api/version")
+    def version(user: str = Depends(current_user)) -> dict:
+        return {"version": __version__}
 
     @app.post("/api/setup")
     def setup(body: dict, response: Response) -> dict:

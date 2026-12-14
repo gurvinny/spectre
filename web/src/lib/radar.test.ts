@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  INNER_RADIUS, LABEL_ROOM, LEGEND_LINE, KEY_CHAR_W, RADIUS_EASE, keyLine, SIDE_KEY_W, apChannel, radarKeyLayout, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, LABEL_ROOM, LEGEND_LINE, KEY_CHAR_W, RADIUS_EASE, keyLine, labelOrder, SIDE_KEY_W, apChannel, radarKeyLayout, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
 
@@ -158,4 +158,15 @@ test("the key goes beside the disc only when labels keep room too", () => {
 test("the one-line key carries the not-shown count only when there is one", () => {
   assert.equal(keyLine(0), "● 2.4 GHz  ● 5 GHz  ● flagged · edge -90 dBm");
   assert.equal(keyLine(467), "● 2.4 GHz  ● 5 GHz  ● flagged · edge -90 dBm · +467");
+});
+
+test("labels stay with last update's contacts unless a flagged one needs the room", () => {
+  const items = [
+    { id: "a", flagged: false }, { id: "b", flagged: false },
+    { id: "c", flagged: true }, { id: "d", flagged: false },
+  ];
+  assert.deepEqual(labelOrder(items, new Set()), [2, 0, 1, 3]);
+  assert.deepEqual(labelOrder(items, new Set(["d"])), [2, 3, 0, 1]);
+  // a flagged contact outranks a held label; ties keep list order
+  assert.deepEqual(labelOrder(items, new Set(["d", "b", "c"])), [2, 1, 3, 0]);
 });

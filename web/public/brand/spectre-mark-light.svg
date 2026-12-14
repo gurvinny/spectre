@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="SPECTRE"><title>SPECTRE</title><g transform="translate(0 0) scale(1.0)"><rect x="3.5" y="3.5" width="57" height="57" rx="13" fill="#ffffff" stroke="#7fb8ae" stroke-width="3"/><path d="M11 47 H18.5 L22 40.5 L25.5 45 L32 18 L38.5 45 L42 40.5 L45.5 47 H53" fill="none" stroke="#0f8f7c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="14" r="5.6" fill="#e0283b"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title id="title">SPECTRE</title>
+<path d="M15 4h34l11 11v34L49 60H15L4 49V15Z" fill="#E4F5EF" stroke="#6CAFA0" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="m14.5 27 10-6h15l10 6m-26 7 5.5-3.5h6l5.5 3.5" fill="none" stroke="#005C54" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="m32 38 5 5-5 5-5-5Z" fill="#3D671F"/>
+</svg>

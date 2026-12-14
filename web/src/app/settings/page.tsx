@@ -256,7 +256,7 @@ const REPO_URL = "https://github.com/gurvinny/spectre";
 const AUTHOR_URL = "https://github.com/gurvinny";
 
 function About() {
-  const { data } = usePoll<{ version?: string }>("/api/status", 60000);
+  const { data } = usePoll<{ version?: string }>("/api/version", 60000);
   const { data: boardData } = usePoll<BoardsResponse>("/api/boards", 30000);
   // 2.4 GHz board first, matching the rest of the console.
   const boards = [...(boardData?.boards ?? [])].sort((a, b) => (a.band ?? "").localeCompare(b.band ?? ""));

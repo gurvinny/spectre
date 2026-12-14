@@ -3,6 +3,18 @@ TARGET = "spectre/api.py"
 TESTS = "tests/test_api.py"
 
 MUTATIONS = [
+    ("health-leaks-version",
+     '        return {"status": "ok"}',
+     '        return {"status": "ok", "version": __version__}',
+     "test_public_routes_do_not_disclose_the_version"),
+    ("status-leaks-version",
+     '        return {"setup_complete": store.has_users()}',
+     '        return {"setup_complete": store.has_users(), "version": __version__}',
+     "test_public_routes_do_not_disclose_the_version"),
+    ("version-public",
+     "    def version(user: str = Depends(current_user)) -> dict:",
+     "    def version() -> dict:",
+     "test_every_data_route_needs_a_session"),
     ("threat-by-id-never-404",
      '            raise HTTPException(status_code=404, detail="no such threat")',
      '            return {"threat": None}',

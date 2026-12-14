@@ -14,7 +14,7 @@ import { usePresence } from "@/hooks/usePresence";
 import { cn } from "@/lib/utils";
 import { useElementSize } from "@/hooks/useElementSize";
 import {
-  INNER_RADIUS, LEGEND_LINE, MAX_CONTACTS, RSSI_EDGE, SIDE_KEY_W, keyLine, radarKeyLayout, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, LEGEND_LINE, MAX_CONTACTS, RSSI_EDGE, SIDE_KEY_W, keyLine, labelOrder, radarKeyLayout, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
   type Box,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
@@ -23,6 +23,7 @@ const FONT = 11;
 const CHAR_W = 6.7; // data mono (0.6em advance) at 11px
 const BAND_LABEL_H = 18;
 const EDGE_PAD = 8;
+const LABEL_INSET = 4;
 /** How long a dropped contact takes to fade out, in ms (matches .radar-blip opacity). */
 const EXIT_MS = 450;
 
@@ -88,7 +89,10 @@ export function RadarPPI({
   const R = Math.max(0, size / 2 - EDGE_PAD);
   const cx = side ? size / 2 : w / 2;
   const cy = side ? h / 2 : BAND_LABEL_H + discH / 2;
-  const discBox = side ? { x: 0, y: 0, w: size, h } : { x: 0, y: BAND_LABEL_H, w, h: discH };
+  // Labels stay a few px inside the svg: their width is an estimate of the font.
+  const discBox = side
+    ? { x: LABEL_INSET, y: 0, w: size - 2 * LABEL_INSET, h }
+    : { x: LABEL_INSET, y: BAND_LABEL_H, w: w - 2 * LABEL_INSET, h: discH };
   const pos = (angle: number, radius: number) => ({
     x: cx + Math.cos(angle) * R * radius,
     y: cy + Math.sin(angle) * R * radius,
@@ -122,19 +126,23 @@ export function RadarPPI({
     const left = p.x < cx;
     return { x: left ? p.x - 11 - tw : p.x + 7, y: p.y - FONT / 2 - 3, w: tw + 4, h: FONT + 6 };
   });
+  // Last update's labels keep theirs unless a flagged contact needs the room.
+  const lastLabels = useRef<Set<string>>(new Set());
+  const order = labelOrder(active.map((p) => ({ id: p.c.id, flagged: p.c.flagged })), lastLabels.current);
   const labelled = new Set(
     R > 40
       ? placeLabels(
-          candidates,
+          order.map((i) => candidates[i]),
           // every dot (a label sits beside its own dot, clear of it), the ring and band labels
           [...dotBoxes, ...ringLabels.map((l) => l.box), ...bandBoxes],
           discBox,
-        )
+        ).map((k) => order[k])
       : [],
   );
 
   const labelAt = new Map<string, Box>();
   active.forEach((p, i) => { if (labelled.has(i)) labelAt.set(p.c.id, candidates[i]); });
+  lastLabels.current = new Set(labelAt.keys());
 
   const flaggedCount = contacts.filter((c) => c.flagged).length;
   const summary = `Threat radar: ${contacts.length} contacts shown${hidden ? `, ${hidden} more not shown` : ""}, ${flaggedCount} flagged`;
