@@ -34,8 +34,8 @@ in the order you are likely to need them.
 (issues welcome, code is single-author) · [LICENSE](../LICENSE) (AGPL-3.0-or-later)
 
 Brand assets live in [assets/](assets/): the mark (`spectre-mark.svg`, `-light` for light
-backgrounds), the lockup with the wordmark (`spectre-lockup.svg`, `-light`), the README banner and the
-social preview source. All text in them is outlined, so they need no fonts. The console's favicon set is
+backgrounds), the lockup with the wordmark (`spectre-lockup.svg`, `-light`), the favicon source (`icon.svg`), the README banner and the
+social preview source (rendered to [social-preview.png](social-preview.png) for the repository settings). All text in them is outlined, so they need no fonts. The console's favicon set is
 in `web/src/app/` (`favicon.ico`, `icon.svg`, `apple-icon.png`) and `web/public/` (`icon-192.png`,
 `icon-512.png`).
 

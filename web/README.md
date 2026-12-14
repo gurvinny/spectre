@@ -12,15 +12,15 @@ The SOC console — a spectrum-analyzer–styled dashboard over the sensor API.
 Two themes, **Light** and **Dark**. Dark keeps a pure black canvas, so idle pixels stay off on OLED
 screens, and lifts panels and borders far enough above it to read on LCD too. Teal marks primary actions
 and 2.4 GHz, violet 5 GHz; severity uses rose and amber, always written out beside the colour.
-`Space Grotesk` sets titles, `Inter` the interface and `IBM Plex Mono` every identifier,
-timestamp and RF value. The palette lives in `src/app/tokens.css`; `globals.css` maps it onto
-Tailwind's colour scale and keeps the older names as aliases for charts and the 3D view. Skins saved
-by beta builds (Phosphor, Amber, Ice, Nightvision) load as Dark.
+`Geist` sets titles and the interface, and `Geist Mono` every identifier, timestamp and RF value. The
+palette lives in `src/app/tokens.css`; `globals.css` maps it onto Tailwind's colour scale and keeps the
+older names as aliases for charts and the 3D view. Skins saved by beta builds (Phosphor, Amber, Ice,
+Nightvision) load as Dark.
 
-The logo is the **PEAK mark**: a spectrum trace with one channel peak and the threat as the red point on
-top. The console draws the original lockup artwork from `public/brand/` (copied from `docs/assets/`), one
-file per theme. The favicon set (`app/favicon.ico` with 16/32/48 px frames, `app/icon.svg`,
-`app/apple-icon.png`, and `public/icon-192.png` / `icon-512.png` for `app/manifest.ts`) is unchanged.
+The logo is an octagon holding two signal arcs over a diamond, with an angular stroked wordmark. The
+console draws it from `public/brand/` (the same files as `docs/assets/`), one file per theme. The favicon
+set is `app/favicon.ico` (16/32/48 px frames), `app/icon.svg`, `app/apple-icon.png`, and
+`public/icon-192.png` / `icon-512.png` for `app/manifest.ts`.
 
 Wide screens get a header with the full navigation. Narrower screens get a compact header, a bottom
 tab bar (Overview, Spectrum, Threats, Menu) and a menu drawer for the rest.

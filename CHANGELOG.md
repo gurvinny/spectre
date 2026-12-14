@@ -11,8 +11,15 @@ release names the firmware it ships.
   Dark keeps a pure black canvas for OLED screens.
 - New shell. Wide screens get a header with the full navigation. Narrower screens get a compact header,
   bottom tabs and a menu drawer, so the sidebar no longer squeezes content at phone width.
-- The original lockup artwork replaces the theme-tinted logo. New typefaces: Space Grotesk, Inter
-  and IBM Plex Mono.
+- New SPECTRE logo: an octagon with two signal arcs over a diamond, and an angular wordmark. It replaces
+  the peak mark in the console header, the favicon set, the README banner and the social preview.
+- New typefaces: Geist for the interface and titles, Geist Mono for data.
+- One-screen layout on every view from 1280x720 up, a channel-based threat radar on the Command Center,
+  and a Settings menu with an About section.
+
+### Sensor
+- `/health` and `/api/status` no longer report the version; the new `GET /api/version` does, behind login.
+- `GET /api/threats/{id}` returns one threat, and the live feed carries threat ids.
 - Border colour utilities now apply.
 - Closing search or the menu returns focus to the control that opened it.
 - The starfield background is gone.
