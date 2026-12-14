@@ -1,5 +1,5 @@
 /**
- * Threat list with a severity spine, expandable detail, and Wazuh-uplink state.
+ * Threat list with severity badges, expandable detail, and Wazuh-uplink state.
  * Author: gurvinny
  */
 "use client";
@@ -8,18 +8,23 @@ import { useState } from "react";
 import { CircleCheck, CircleSlash } from "lucide-react";
 import type { Threat } from "@/lib/types";
 import { severityColor, fmtClock, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
   const [open, setOpen] = useState(false);
   const color = severityColor(t.severity);
   return (
     <div
-      className="border-b border-scope-line/60 last:border-0"
-      style={{ borderLeft: `2px solid ${color}` }}
+      className={cn(
+        "border-b border-scope-line/60 last:border-0 transition-colors",
+        open && "bg-field shadow-[inset_3px_0_0_var(--spectre-primary)]",
+      )}
     >
       <button
+        type="button"
         onClick={() => expandable && setOpen((o) => !o)}
-        className="w-full text-left flex items-start gap-3 px-3 py-2 hover:bg-scope-panel2/60"
+        aria-expanded={expandable ? open : undefined}
+        className="w-full text-left flex items-start gap-3 px-3 py-2 hover:bg-field"
       >
         <span
           className="font-mono text-xs mt-0.5 px-1.5 py-0.5 rounded-sm shrink-0"

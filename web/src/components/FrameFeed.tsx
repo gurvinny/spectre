@@ -1,5 +1,7 @@
 /**
- * Live frame feed — the raw packet stream in the firmware's monospace idiom.
+ * Live frame feed: the raw packet stream as a column grid that fills the panel.
+ * Columns drop by breakpoint (BSSID, then destination, band, channel, RSSI) rather than
+ * truncating addresses. Every field is rendered as text, never as markup.
  * Author: gurvinny
  */
 "use client";
@@ -7,13 +9,9 @@
 import type { Frame } from "@/lib/types";
 import { frameColor, bandColor, rssiColor, fmtClock } from "@/lib/format";
 
-export function FrameFeed({
-  frames,
-  dense = false,
-}: {
-  frames: Frame[];
-  dense?: boolean;
-}) {
+const HEAD = "sticky top-0 z-[1] bg-surface text-muted font-sans text-micro uppercase tracking-label py-2 border-b border-line";
+
+export function FrameFeed({ frames }: { frames: Frame[] }) {
   if (!frames.length) {
     return (
       <div className="h-full min-h-24 grid place-items-center">
@@ -24,35 +22,29 @@ export function FrameFeed({
     );
   }
   return (
-    <div className="font-mono text-xs leading-relaxed">
+    <div className="frame-grid font-mono text-xs leading-relaxed" role="table" aria-label="Captured frames">
+      <div className="contents" role="row">
+        <span role="columnheader" className={HEAD}>Time</span>
+        <span role="columnheader" className={`${HEAD} fg-md`}>Band</span>
+        <span role="columnheader" className={`${HEAD} fg-md`}>Ch</span>
+        <span role="columnheader" className={HEAD}>Type</span>
+        <span role="columnheader" className={`${HEAD} fg-md text-right`}>RSSI</span>
+        <span role="columnheader" className={HEAD}>Source</span>
+        <span role="columnheader" className={`${HEAD} fg-md`}>Destination</span>
+        <span role="columnheader" className={`${HEAD} fg-xl`}>BSSID</span>
+        <span role="columnheader" className={HEAD}>SSID</span>
+      </div>
       {frames.map((f, i) => (
-        <div
-          key={`${f.ts}-${i}`}
-          className="flex items-center gap-2 px-1 py-[1px] hover:bg-scope-panel2/50 whitespace-nowrap"
-        >
-          <span className="text-ink-mute shrink-0">{fmtClock(f.ts)}</span>
-          {!dense && (
-            <span style={{ color: bandColor(f.band) }} className="w-9 shrink-0">
-              {f.band.replace("GHz", "G")}
-            </span>
-          )}
-          <span className="text-ink-mute w-8 shrink-0">c{f.ch ?? "—"}</span>
-          <span
-            className="w-20 shrink-0 font-600"
-            style={{ color: frameColor(f.type) }}
-          >
-            {f.type}
-          </span>
-          <span
-            className="w-10 shrink-0 text-right"
-            style={{ color: rssiColor(f.rssi) }}
-          >
-            {f.rssi ?? "—"}
-          </span>
-          <span className="text-ink-dim shrink-0">{f.src ?? "—"}</span>
-          <span className="text-ink-mute shrink-0">▸</span>
-          <span className="text-ink-mute shrink-0">{f.dst ?? "—"}</span>
-          {f.ssid && <span className="text-phosphor-dim truncate">"{f.ssid}"</span>}
+        <div key={`${f.ts}-${i}`} className="contents frame-row" role="row">
+          <span role="cell" className="text-ink-mute">{fmtClock(f.ts)}</span>
+          <span role="cell" className="fg-md" style={{ color: bandColor(f.band) }}>{f.band.replace("GHz", "G")}</span>
+          <span role="cell" className="fg-md text-ink-mute tabular-nums">{f.ch ?? "—"}</span>
+          <span role="cell" className="font-semibold" style={{ color: frameColor(f.type) }}>{f.type}</span>
+          <span role="cell" className="fg-md text-right tabular-nums" style={{ color: rssiColor(f.rssi) }}>{f.rssi ?? "—"}</span>
+          <span role="cell" className="text-ink-dim">{f.src ?? "—"}</span>
+          <span role="cell" className="fg-md text-ink-mute">{f.dst ?? "—"}</span>
+          <span role="cell" className="fg-xl text-ink-mute">{f.bssid ?? "—"}</span>
+          <span role="cell" className="text-phosphor-dim truncate min-w-0" title={f.ssid ?? undefined}>{f.ssid ? `"${f.ssid}"` : ""}</span>
         </div>
       ))}
     </div>

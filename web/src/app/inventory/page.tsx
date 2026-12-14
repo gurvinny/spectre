@@ -153,7 +153,7 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
     const trusted = isTrusted(a);
     setOverride((o) => ({ ...o, [a.bssid]: !trusted }));
     try {
-      if (trusted) await api.del(`/api/known-networks/by-bssid/${a.bssid}`);
+      if (trusted) await api.del(`/api/known-networks/by-bssid/${encodeURIComponent(a.bssid)}`);
       else await api.post("/api/known-networks", { ssid: a.ssid || a.bssid, bssid: a.bssid, band: a.band });
       refresh();
     } catch {
@@ -170,11 +170,34 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
         <Pill color="var(--color-phosphor)">{known} trusted</Pill>
         <SearchBox value={q} onChange={setQ} placeholder="filter bssid / ssid" />
       </div>
-      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
+      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No access points in this scope.</Empty>
         ) : (
-          <table className="data-table">
+          <>
+          <ul className="md:hidden divide-y divide-line" aria-label="Access points">
+            {rows.map((a) => {
+              const trusted = isTrusted(a);
+              return (
+                <li key={a.bssid} className="group px-4 py-3 flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-text break-words">
+                      {a.ssid || <span className="text-ink-mute">‹hidden›</span>}
+                    </p>
+                    <p className="font-mono text-xs text-ink-dim">{a.bssid}</p>
+                    <p className="font-mono text-xs text-ink-mute flex flex-wrap gap-x-2">
+                      <span style={{ color: bandColor(a.band) }}>{a.band.replace("GHz", "G")}</span>
+                      <span>CH {a.channels || "—"}</span>
+                      <span style={{ color: rssiColor(a.last_rssi) }}>{a.last_rssi ?? "—"} dBm</span>
+                      <span>{timeAgo(a.last_seen)}</span>
+                    </p>
+                  </div>
+                  <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} />
+                </li>
+              );
+            })}
+          </ul>
+          <table className="data-table max-md:hidden">
             <thead>
               <tr>
                 <th>SSID</th><th>BSSID</th><th>Band</th><th>Channels</th>
@@ -194,34 +217,43 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
                     <td className="tabular-nums">{a.beacons.toLocaleString()}</td>
                     <td className="text-ink-mute">{timeAgo(a.last_seen)}</td>
                     <td>
-                      <span className="inline-flex items-center gap-2 min-h-7">
-                        {trusted && (
-                          <ShieldCheck size={15} className="text-primary shrink-0" aria-label="Trusted" role="img" />
-                        )}
-                        <button
-                          onClick={() => toggleTrust(a)}
-                          aria-pressed={trusted}
-                          aria-label={`${trusted ? "Remove" : "Add"} ${a.ssid || a.bssid} ${trusted ? "from" : "to"} the evil-twin allowlist`}
-                          title={trusted ? "Remove from evil-twin allowlist" : "Add to evil-twin allowlist"}
-                          className={cn(
-                            "inline-flex items-center gap-1.5 h-7 px-2 rounded-[var(--spectre-control-radius)] border border-line text-xs font-medium",
-                            "text-muted hover:text-text hover:bg-field focus-visible:outline-2 focus-visible:outline-primary",
-                            "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity",
-                          )}
-                        >
-                          {trusted ? null : <ShieldPlus size={13} aria-hidden="true" />}
-                          {trusted ? "Untrust" : "Trust"}
-                        </button>
-                      </span>
+                      <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} />
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </>
         )}
       </Panel>
     </>
+  );
+}
+
+/** Allowlist toggle: shown on row hover/focus (always on touch); trusted rows keep a shield. */
+function TrustControl({ a, trusted, onToggle }: { a: AccessPoint; trusted: boolean; onToggle: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-2 min-h-7 shrink-0">
+      {trusted && (
+        <ShieldCheck size={15} className="text-primary shrink-0" aria-label="Trusted" role="img" />
+      )}
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={trusted}
+        aria-label={`${trusted ? "Remove" : "Add"} ${a.ssid || a.bssid} ${trusted ? "from" : "to"} the evil-twin allowlist`}
+        title={trusted ? "Remove from evil-twin allowlist" : "Add to evil-twin allowlist"}
+        className={cn(
+          "inline-flex items-center gap-1.5 h-9 md:h-7 px-2 rounded-[var(--spectre-control-radius)] border border-line text-xs font-medium",
+          "text-muted hover:text-text hover:bg-field focus-visible:outline-2 focus-visible:outline-primary",
+          "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity",
+        )}
+      >
+        {trusted ? null : <ShieldPlus size={13} aria-hidden="true" />}
+        {trusted ? "Untrust" : "Trust"}
+      </button>
+    </span>
   );
 }
 
@@ -248,7 +280,7 @@ function DeviceTable({
     const m = isMuted(mac);
     setOverride((o) => ({ ...o, [mac]: !m }));
     try {
-      if (m) await api.del(`/api/muted-devices/${mac}`);
+      if (m) await api.del(`/api/muted-devices/${encodeURIComponent(mac)}`);
       else await api.post("/api/muted-devices", { mac });
       refreshMuted();
     } catch {
@@ -269,11 +301,37 @@ function DeviceTable({
         {mutedSet.size > 0 && <Pill color="var(--color-ink-mute)">{mutedSet.size} muted</Pill>}
         <SearchBox value={q} onChange={setQ} placeholder="filter mac / ssid" />
       </div>
-      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
+      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No client devices in this scope.</Empty>
         ) : (
-          <table className="data-table">
+          <>
+          <ul className="md:hidden divide-y divide-line" aria-label="Client devices">
+            {rows.map((d) => {
+              const m = isMuted(d.mac);
+              return (
+                <li key={d.mac} className={cn("px-4 py-3 flex items-start gap-3", m && "opacity-60")}>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-xs text-ink">
+                      {d.mac}
+                      {d.is_random ? <span className="ml-2 text-rf-amber">RND</span> : null}
+                    </p>
+                    {d.last_ssid && <p className="text-sm text-phosphor-dim break-words">{d.last_ssid}</p>}
+                    <p className="font-mono text-xs text-ink-mute flex flex-wrap gap-x-2">
+                      {d.bands.split(",").filter(Boolean).map((b) => (
+                        <span key={b} style={{ color: bandColor(b) }}>{b.replace("GHz", "G")}</span>
+                      ))}
+                      <span style={{ color: rssiColor(d.last_rssi) }}>{d.last_rssi ?? "—"} dBm</span>
+                      <span className="tabular-nums">{d.frames.toLocaleString()} frames</span>
+                      <span>{timeAgo(d.last_seen)}</span>
+                    </p>
+                  </div>
+                  <MuteControl muted={m} onToggle={() => toggleMute(d.mac)} />
+                </li>
+              );
+            })}
+          </ul>
+          <table className="data-table max-md:hidden">
             <thead>
               <tr>
                 <th>MAC</th><th>Bands</th><th>Last SSID</th><th>RSSI</th>
@@ -305,27 +363,37 @@ function DeviceTable({
                     <td className="text-ink-mute">{timeAgo(d.first_seen)}</td>
                     <td className="text-ink-mute">{timeAgo(d.last_seen)}</td>
                     <td>
-                      <button
-                        onClick={() => toggleMute(d.mac)}
-                        title={m ? "Un-mute anomaly alerts for this device" : "Mute anomaly alerts for this device"}
-                        className={cn(
-                          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border text-xs",
-                          m
-                            ? "border-rf-amber/50 text-rf-amber bg-rf-amber/10"
-                            : "border-scope-line text-ink-mute hover:text-ink hover:border-ink-mute",
-                        )}
-                      >
-                        {m ? <BellOff size={12} /> : <Bell size={12} />}
-                        {m ? "MUTED" : "MUTE"}
-                      </button>
+                      <MuteControl muted={m} onToggle={() => toggleMute(d.mac)} />
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </>
         )}
       </Panel>
     </>
+  );
+}
+
+/** Per-device anomaly mute toggle. */
+function MuteControl({ muted, onToggle }: { muted: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={muted}
+      onClick={onToggle}
+      title={muted ? "Un-mute anomaly alerts for this device" : "Mute anomaly alerts for this device"}
+      className={cn(
+        "inline-flex items-center gap-1.5 h-9 md:h-7 px-2 rounded-[var(--spectre-control-radius)] border text-xs font-medium shrink-0",
+        muted
+          ? "border-rf-amber/50 text-rf-amber bg-rf-amber/10"
+          : "border-line text-muted hover:text-text hover:bg-field",
+      )}
+    >
+      {muted ? <BellOff size={13} aria-hidden="true" /> : <Bell size={13} aria-hidden="true" />}
+      {muted ? "Muted" : "Mute"}
+    </button>
   );
 }

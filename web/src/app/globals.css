@@ -309,6 +309,38 @@
 
 }
 
+/* Live stream grid. Phone: time type src ssid. md adds band ch rssi dst,
+   xl adds bssid. Cells sit directly in the grid (rows are display:contents). */
+.frame-grid {
+  display: grid;
+  grid-template-columns: 8ch 10ch 17ch minmax(0, 1fr);
+  column-gap: 0.5rem;
+  white-space: nowrap;
+}
+.frame-grid .fg-md, .frame-grid .fg-xl { display: none; }
+.frame-grid > .frame-row > span { padding-block: 1px; }
+.frame-grid > .frame-row:hover > span { background: var(--spectre-field); }
+@media (min-width: 768px) {
+  .frame-grid { grid-template-columns: 8ch 3ch 3ch 10ch 4ch 17ch 17ch minmax(8ch, 1fr); column-gap: 0.75rem; }
+  .frame-grid .fg-md { display: block; }
+}
+@media (min-width: 1280px) {
+  .frame-grid { grid-template-columns: 8ch 3ch 3ch 10ch 4ch 17ch 17ch 17ch minmax(8ch, 1fr); column-gap: 1.25rem; }
+  .frame-grid .fg-xl { display: block; }
+}
+
+/* Scroll lists fade the edge that still hides rows (useScrollFade sets the
+   attributes), so a cut-off row reads as "more below", not as clipped. */
+[data-fade-top],
+[data-fade-bottom] {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+}
+[data-fade-top] { --fade-top: 1.5rem; }
+[data-fade-bottom] { --fade-bottom: 2.5rem; }
+
 :focus-visible {
   outline: 2px solid var(--spectre-primary);
   outline-offset: 2px;

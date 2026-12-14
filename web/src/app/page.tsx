@@ -203,10 +203,11 @@ function QueueTable({
   );
 }
 
-function queueDetail(t: Threat): string {
+function queueDetailParts(t: Threat): string[] {
   const ch = threatChannel(t);
-  return [t.ssid || t.bssid || t.src, fmtBand(t.band), ch != null ? `CH ${ch}` : null]
-    .filter(Boolean).join(" · ") || t.rule;
+  const parts = [t.ssid || t.bssid || t.src, fmtBand(t.band), ch != null ? `CH ${ch}` : null]
+    .filter((p): p is string => Boolean(p));
+  return parts.length ? parts : [t.rule];
 }
 
 function QueueList({ rows, selected, onSelect }: { rows: Threat[]; selected: string | null; onSelect: (k: string) => void }) {
@@ -229,7 +230,12 @@ function QueueList({ rows, selected, onSelect }: { rows: Threat[]; selected: str
               <SeverityBadge severity={t.severity} className="mt-0.5 shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-text truncate">{t.title}</span>
-                <span className="block text-ui text-muted truncate">{queueDetail(t)}</span>
+                {/* Parts wrap whole on a phone instead of clipping a MAC mid-address. */}
+                <span className="flex flex-wrap md:flex-nowrap gap-x-1.5 text-ui text-muted md:truncate">
+                  {queueDetailParts(t).map((p, i) => (
+                    <span key={i} className="whitespace-nowrap">{i > 0 && "· "}{p}</span>
+                  ))}
+                </span>
               </span>
               <span className="font-mono text-micro text-muted shrink-0 mt-0.5 tabular-nums">{timeAgo(t.ts)}</span>
             </button>
@@ -502,7 +508,7 @@ export default function CommandCenterPage() {
         aria-label="Key metrics"
         className="panel xl:col-span-12 grid grid-cols-2 md:grid-cols-4 xl:h-[var(--cc-kpi-h)] [&>*]:border-line max-md:[&>*:nth-child(odd)]:border-r max-md:[&>*:nth-child(-n+2)]:border-b md:[&>*:not(:last-child)]:border-r"
       >
-        <Kpi label="Frames captured" value={framesShown} sub={`${fps.toFixed(0)} frames / sec`} short={`${fps.toFixed(0)} fps`} />
+        <Kpi label="Frames captured" value={framesShown} sub={`${fps.toFixed(0)} fps`} short={`${fps.toFixed(0)} fps`} />
         <Kpi label="Devices seen" value={overview?.devices ?? 0} sub={`${overview?.top_talkers.length ?? 0} active talkers`} short={`${overview?.top_talkers.length ?? 0} active`} />
         <Kpi label="Access points" value={overview?.access_points ?? 0} sub={`${overview?.known_aps ?? 0} trusted`} short={`${overview?.known_aps ?? 0} trusted`} />
         <Kpi

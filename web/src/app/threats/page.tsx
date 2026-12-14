@@ -10,7 +10,6 @@ import { ThreatList } from "@/components/ThreatList";
 import { ThreatTimeline } from "@/components/viz/ThreatTimeline";
 import { SEVERITY_ORDER, severityColor } from "@/lib/format";
 import type { Threat } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 export default function ThreatsPage() {
   const { data } = usePoll<{ threats: Threat[] }>("/api/threats?limit=300", 4000);
@@ -54,7 +53,7 @@ export default function ThreatsPage() {
         ))}
       </div>
 
-      <Panel className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-y-auto">
+      <Panel fade className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-y-auto">
         <ThreatList threats={rows} empty="No threats in the log." />
       </Panel>
     </Screen>
@@ -74,14 +73,15 @@ function Chip({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={cn(
-        "font-mono text-micro uppercase tracking-label px-2 py-1 rounded-sm border",
-      )}
+      aria-pressed={active}
+      className="font-mono text-micro uppercase tracking-label tabular-nums px-2.5 min-h-8 rounded-sm border transition-colors"
       style={{
         color: active ? color : "var(--color-ink-mute)",
-        borderColor: active ? `color-mix(in oklab, ${color} 50%, transparent)` : "var(--color-scope-line)",
-        background: active ? `color-mix(in oklab, ${color} 12%, transparent)` : "transparent",
+        borderColor: active ? color : "var(--color-scope-line)",
+        background: active ? `color-mix(in oklab, ${color} 22%, transparent)` : "transparent",
+        fontWeight: active ? 600 : 400,
       }}
     >
       {label}

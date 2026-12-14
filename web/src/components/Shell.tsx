@@ -109,10 +109,15 @@ function DesktopHeader() {
         <button
           type="button"
           onClick={openSearch}
+          aria-label="Search devices, networks, detections"
           className="h-10 w-[clamp(12rem,calc(100vw-64rem),28rem)] shrink min-w-0 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
         >
           <Search size={16} strokeWidth={2.5} aria-hidden="true" />
-          <span className="flex-1 text-left truncate">Search devices, networks, detections</span>
+          {/* The full prompt needs ~24rem; below 1440px the box is narrower, so say less rather than clip. */}
+          <span className="flex-1 text-left truncate" aria-hidden="true">
+            <span className="min-[1440px]:hidden">Search</span>
+            <span className="hidden min-[1440px]:inline">Search devices, networks, detections</span>
+          </span>
           <span className="flex gap-1" aria-hidden="true">
             <kbd className="font-mono text-micro border border-line rounded px-1.5 py-0.5 bg-surface">{modKey}</kbd>
             <kbd className="font-mono text-micro border border-line rounded px-1.5 py-0.5 bg-surface">K</kbd>

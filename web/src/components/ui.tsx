@@ -7,9 +7,11 @@
 "use client";
 
 import { forwardRef } from "react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCountUp, useFlashOnChange } from "@/hooks/useReactive";
 import { useElementSize } from "@/hooks/useElementSize";
+import { useScrollFade, type FadeMode } from "@/hooks/useScrollFade";
 
 export function Panel({
   title,
@@ -17,6 +19,7 @@ export function Panel({
   right,
   className,
   bodyClassName,
+  fade = false,
   children,
 }: {
   title?: string;
@@ -24,10 +27,13 @@ export function Panel({
   right?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** The body scrolls: fade whichever edge still hides content ("bottom": that edge only). */
+  fade?: FadeMode;
   /** Retained for older call sites; panels no longer carry an accent edge. */
   accent?: boolean;
   children: React.ReactNode;
 }) {
+  const bodyRef = useScrollFade<HTMLDivElement>(fade);
   return (
     <section className={cn("panel flex flex-col min-w-0", className)}>
       {title && (
@@ -39,7 +45,7 @@ export function Panel({
           {right && <div className="shrink-0 flex items-center gap-2">{right}</div>}
         </header>
       )}
-      <div className={cn("p-4 md:p-[var(--spectre-panel-padding)] flex-1 min-h-0", title && "pt-3 md:pt-4", bodyClassName)}>
+      <div ref={bodyRef} className={cn("p-4 md:p-[var(--spectre-panel-padding)] flex-1 min-h-0", title && "pt-3 md:pt-4", bodyClassName)}>
         {children}
       </div>
     </section>
@@ -219,6 +225,38 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     return <input ref={ref} className={cn(inputClass, className)} {...rest} />;
   },
 );
+
+/** Styled single-choice dropdown: the native element for keyboard and screen
+ *  readers, drawn like the other fields with its own chevron. */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  className,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span className={cn("relative inline-flex min-w-0", className)}>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className={cn(inputClass, "appearance-none pr-9 font-sans text-ui font-medium cursor-pointer")}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+      <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+    </span>
+  );
+}
 
 /** Single-choice segmented control (scopes, tabs, band filters). */
 export function Segmented<T extends string>({
