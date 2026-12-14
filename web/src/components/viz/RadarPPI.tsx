@@ -52,10 +52,13 @@ export function RadarPPI({
 }) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   const deviceChannels = useMemo(() => lastChannelBySource(frames), [frames]);
-  const { contacts, hidden } = useMemo(
-    () => radarContacts(aps, devices, threatIds, deviceChannels, cap),
-    [aps, devices, threatIds, deviceChannels, cap],
-  );
+  // Who was drawn last update keeps a head start, so RSSI noise does not swap the set.
+  const shown = useRef<Set<string>>(new Set());
+  const { contacts, hidden } = useMemo(() => {
+    const out = radarContacts(aps, devices, threatIds, deviceChannels, cap, shown.current);
+    shown.current = new Set(out.contacts.map((c) => c.id));
+    return out;
+  }, [aps, devices, threatIds, deviceChannels, cap]);
   // Each update moves a contact part way to its new reading; the CSS transition
   // carries it the rest of the way smoothly.
   const drawn = useRef<Map<string, number>>(new Map());
@@ -112,6 +115,8 @@ export function RadarPPI({
   }
 
   const points = present.map((c) => ({ c, ...pos(c.angle, c.radius) }));
+  const stable = [...points].sort((a, b) =>
+    Number(a.c.flagged) - Number(b.c.flagged) || (a.c.id < b.c.id ? -1 : a.c.id > b.c.id ? 1 : 0));
   const active = points.filter((p) => !p.c.leaving);
   const dotBoxes: Box[] = active.map((p) => {
     const r = p.c.flagged ? 7 : 3.75;
@@ -129,13 +134,18 @@ export function RadarPPI({
   // Last update's labels keep theirs unless a flagged contact needs the room.
   const lastLabels = useRef<Set<string>>(new Set());
   const order = labelOrder(active.map((p) => ({ id: p.c.id, flagged: p.c.flagged })), lastLabels.current);
+  const ordered = order.map((i) => candidates[i]);
+  const heldAt = new Set(order.flatMap((i, k) => (lastLabels.current.has(active[i].c.id) ? [k] : [])));
   const labelled = new Set(
     R > 40
       ? placeLabels(
-          order.map((i) => candidates[i]),
-          // every dot (a label sits beside its own dot, clear of it), the ring and band labels
-          [...dotBoxes, ...ringLabels.map((l) => l.box), ...bandBoxes],
+          ordered,
+          // ring and band labels always block; dots block only labels not held
+          [...ringLabels.map((l) => l.box), ...bandBoxes],
           discBox,
+          undefined,
+          dotBoxes,
+          heldAt,
         ).map((k) => order[k])
       : [],
   );
@@ -201,10 +211,12 @@ export function RadarPPI({
           {/* band divider */}
           <line x1={cx} y1={cy - R - 5} x2={cx} y2={cy + R + 5} stroke="var(--spectre-border-strong)" strokeWidth={1} />
 
-          {/* contacts: unflagged under flagged; each glides between readings */}
-          {[...points].reverse().map(({ c, x, y }) => (
+          {/* contacts: unflagged under flagged; each glides between readings. Drawn in
+              a fixed order (by id): moving a node in the DOM restarts its fade-in. */}
+          {stable.map(({ c, x, y }) => (
             <g
               key={c.id}
+              data-id={c.id}
               className={cn("radar-blip", c.leaving && "is-leaving")}
               style={{ transform: `translate(${x}px, ${y}px)` }}
             >
@@ -233,11 +245,11 @@ export function RadarPPI({
             </text>
           ))}
           {/* labels ride with their contact */}
-          {points.map(({ c, x, y }) => {
+          {stable.map(({ c, x, y }) => {
             const box = labelAt.get(c.id);
             if (!box) return null;
             return (
-              <g key={`l${c.id}`} className="radar-blip" style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <g key={`l${c.id}`} data-label-for={c.id} className="radar-blip" style={{ transform: `translate(${x}px, ${y}px)` }}>
                 <text
                   x={box.x - x + 2} y={box.y - y + FONT + 2} fontSize={FONT} className="radar-label"
                   fill={c.flagged ? COLOR.flagged : "var(--spectre-text)"}

@@ -15,6 +15,8 @@ export const RSSI_RINGS = [-50, -65, -80] as const;
 export const MAX_CONTACTS = 24;
 /** Most labels drawn at once. */
 export const MAX_LABELS = 3;
+/** Head start, in dB, a contact drawn last update keeps over a newcomer. */
+export const STICKY_DB = 6;
 
 const CH_24 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const CH_5 = [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128,
@@ -114,7 +116,9 @@ function shortMac(mac: string): string {
  * Pick what the radar draws. Access points are plotted where their channel and
  * signal put them; devices carry no channel of their own, so only flagged ones
  * are drawn, on the channel they were last heard on. Flagged contacts come
- * first, then the strongest, up to `cap`; `hidden` counts the rest.
+ * first, then the strongest, up to `cap`; `hidden` counts the rest. Contacts in
+ * `held` (drawn last update) rank STICKY_DB stronger than they read, so RSSI
+ * noise does not swap who is drawn: a newcomer must beat one by more than that.
  */
 export function radarContacts(
   aps: AccessPoint[],
@@ -122,6 +126,7 @@ export function radarContacts(
   flaggedIds: Set<string> | undefined,
   deviceChannels: Map<string, number> = new Map(),
   cap = MAX_CONTACTS,
+  held: ReadonlySet<string> = new Set(),
 ): { contacts: Contact[]; hidden: number } {
   const flagged = flaggedIds ?? new Set<string>();
   const all: Contact[] = [];
@@ -152,9 +157,11 @@ export function radarContacts(
       angle: channelAngle(band, ch), radius: rssiRadius(d.last_rssi),
     });
   }
+  const rank = (c: Contact) => (c.rssi ?? -999) + (held.has(c.id) ? STICKY_DB : 0);
   all.sort((x, y) =>
     Number(y.flagged) - Number(x.flagged) ||
-    (y.rssi ?? -999) - (x.rssi ?? -999) ||
+    rank(y) - rank(x) ||
+    Number(held.has(y.id)) - Number(held.has(x.id)) ||
     (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const n = Math.max(0, cap);
   return { contacts: all.slice(0, n), hidden: Math.max(0, all.length - n) };
@@ -168,14 +175,18 @@ function overlaps(a: Box, b: Box): boolean {
 
 /**
  * Choose which candidate labels to draw, in priority order, skipping any that
- * would overlap one already placed or an obstacle (a dot, an axis label), and
- * any that leaves the `bounds`. Returns the indices kept.
+ * would overlap one already placed or an obstacle (an axis label), and any that
+ * leaves the `bounds`. `soft` obstacles (dots) also block a label, except one in
+ * `held` (labelled last update), so a held label does not drop out each time a
+ * dot drifts against it. Returns the indices kept.
  */
 export function placeLabels(
   candidates: Box[],
   obstacles: Box[] = [],
   bounds?: Box,
   max = MAX_LABELS,
+  soft: Box[] = [],
+  held: ReadonlySet<number> = new Set(),
 ): number[] {
   const placed: Box[] = [];
   const keep: number[] = [];
@@ -184,6 +195,8 @@ export function placeLabels(
     if (bounds && (b.x < bounds.x || b.y < bounds.y || b.x + b.w > bounds.x + bounds.w ||
       b.y + b.h > bounds.y + bounds.h)) return;
     if (placed.some((p) => overlaps(p, b)) || obstacles.some((o) => overlaps(o, b))) return;
+    // soft obstacles (dots, which drift with every reading) only keep out new labels
+    if (!held.has(i) && soft.some((o) => overlaps(o, b))) return;
     placed.push(b);
     keep.push(i);
   });
@@ -228,11 +241,11 @@ export function radarKeyLayout(w: number, h: number, hidden = 0): { side: boolea
 }
 
 /**
- * The order contacts bid for a label: flagged first, then those labelled last
- * time, then the rest, each group in list order. Keeping last time's labels
+ * The order contacts bid for a label: flagged first, then the rest; within each,
+ * those labelled last time lead, each group in list order. Keeping last time's labels
  * stops the few labels hopping between contacts (and fading) on every update.
  */
 export function labelOrder(items: { id: string; flagged: boolean }[], prev: ReadonlySet<string>): number[] {
-  const rank = (i: number) => (items[i].flagged ? 0 : prev.has(items[i].id) ? 1 : 2);
+  const rank = (i: number) => (items[i].flagged ? 0 : 2) + (prev.has(items[i].id) ? 0 : 1);
   return items.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
 }

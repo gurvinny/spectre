@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  INNER_RADIUS, LABEL_ROOM, LEGEND_LINE, KEY_CHAR_W, RADIUS_EASE, keyLine, labelOrder, SIDE_KEY_W, apChannel, radarKeyLayout, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, LABEL_ROOM, LEGEND_LINE, KEY_CHAR_W, RADIUS_EASE, STICKY_DB, keyLine, labelOrder, SIDE_KEY_W, apChannel, radarKeyLayout, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
+import type { Box } from "@/lib/radar";
 
 const deg = (rad: number) => Math.round((rad * 180) / Math.PI);
 
@@ -169,4 +170,34 @@ test("labels stay with last update's contacts unless a flagged one needs the roo
   assert.deepEqual(labelOrder(items, new Set(["d"])), [2, 3, 0, 1]);
   // a flagged contact outranks a held label; ties keep list order
   assert.deepEqual(labelOrder(items, new Set(["d", "b", "c"])), [2, 1, 3, 0]);
+  // among flagged contacts, the one labelled last time leads too
+  const flagged = [{ id: "e", flagged: true }, { id: "f", flagged: true }, { id: "g", flagged: false }];
+  assert.deepEqual(labelOrder(flagged, new Set(["f", "g"])), [1, 0, 2]);
+});
+
+test("a drawn contact keeps its place until a newcomer beats it by more than STICKY_DB", () => {
+  const aps = [ap("A1", "1", -70), ap("A2", "6", -70 + STICKY_DB), ap("A3", "11", -70 + STICKY_DB + 1)];
+  const ids = (held: string[]) =>
+    radarContacts(aps, [], undefined, new Map(), 1, new Set(held)).contacts.map((c) => c.id);
+  assert.deepEqual(ids([]), ["A3"]);            // no history: strongest wins
+  assert.deepEqual(ids(["A2"]), ["A2"]);        // A3 is only 1 dB stronger: A2 holds
+  assert.deepEqual(ids(["A1"]), ["A3"]);        // A3 beats A1 by STICKY_DB + 1: it takes the place
+  // exactly STICKY_DB stronger is a tie, and the held contact keeps it (even
+  // when it would lose the id tiebreak)
+  const tie = [ap("B1", "1", -70 + STICKY_DB), ap("B2", "6", -70)];
+  assert.deepEqual(radarContacts(tie, [], undefined, new Map(), 1, new Set(["B2"])).contacts.map((c) => c.id), ["B2"]);
+  // a flagged contact still comes first, held or not
+  assert.deepEqual(radarContacts(aps, [], new Set(["A1"]), new Map(), 1, new Set(["A3"])).contacts.map((c) => c.id), ["A1"]);
+  assert.equal(radarContacts(aps, [], undefined, new Map(), 1, new Set(["A2"])).hidden, 2);
+});
+
+test("a held label rides over a drifting dot; a new one is kept off it", () => {
+  const label: Box = { x: 0, y: 0, w: 40, h: 12 };
+  const dot: Box = { x: 30, y: 4, w: 6, h: 6 };
+  const ring: Box = { x: 100, y: 0, w: 20, h: 12 };
+  assert.deepEqual(placeLabels([label], [], undefined, 3, [dot]), []);
+  assert.deepEqual(placeLabels([label], [], undefined, 3, [dot], new Set([0])), [0]);
+  // held does not excuse a hard obstacle or another label
+  assert.deepEqual(placeLabels([{ ...label, x: 95 }], [ring], undefined, 3, [], new Set([0])), []);
+  assert.deepEqual(placeLabels([label, { ...label, x: 10 }], [], undefined, 3, [], new Set([0, 1])), [0]);
 });
