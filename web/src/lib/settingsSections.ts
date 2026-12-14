@@ -6,7 +6,7 @@
 export interface SettingsSection {
   id: string;
   label: string;
-  group: "Sensor tuning" | "Console";
+  group: string;
   /** Settings keys this section edits; drives its unsaved-changes dot. */
   keys: readonly string[];
 }
@@ -34,6 +34,23 @@ export const SECTIONS: readonly SettingsSection[] = [
 ];
 
 export const DEFAULT_SECTION = SECTIONS[0].id;
+
+/**
+ * The menu: settings grouped by job (Grv 12-14). Every section but About is
+ * listed once; About is not a setting and sits apart at the foot.
+ */
+export interface MenuLayout {
+  groups: { title: string; ids: string[] }[];
+  labels: Record<string, string>;
+}
+export const MENU: MenuLayout = {
+  groups: [
+    { title: "Detection", ids: ["detection", "alerts", "allowlist"] },
+    { title: "Data", ids: ["retention", "wazuh"] },
+    { title: "Console", ids: ["appearance", "access"] },
+  ],
+  labels: { detection: "Thresholds" },
+};
 
 /** The section a location hash names ("#wazuh"), or the default. */
 export function sectionFromHash(hash: string | null | undefined): string {

@@ -18,7 +18,7 @@ import { useFrameTicker, type TickFrame, type Ticker } from "@/hooks/useFrameTic
 import { slideMs } from "@/lib/frameTicker";
 import { ChannelSpectrum } from "@/components/command/ChannelSpectrum";
 import { RadarPPI } from "@/components/viz/RadarPPI";
-import { Pill, SeverityBadge } from "@/components/ui";
+import { Pill, SeverityBadge, MetaLine } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { fmtClock, frameColor, timeAgo } from "@/lib/format";
 import {
@@ -231,11 +231,7 @@ function QueueList({ rows, selected, onSelect }: { rows: Threat[]; selected: str
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-text truncate">{t.title}</span>
                 {/* Parts wrap whole on a phone instead of clipping a MAC mid-address. */}
-                <span className="flex flex-wrap md:flex-nowrap gap-x-1.5 text-ui text-muted md:truncate">
-                  {queueDetailParts(t).map((p, i) => (
-                    <span key={i} className="whitespace-nowrap">{i > 0 && "· "}{p}</span>
-                  ))}
-                </span>
+                <MetaLine parts={queueDetailParts(t)} className="text-ui text-muted md:flex-nowrap md:truncate" />
               </span>
               <span className="font-mono text-micro text-muted shrink-0 mt-0.5 tabular-nums">{timeAgo(t.ts)}</span>
             </button>

@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SECTION, SECTIONS, dirtySections, sectionFromHash } from "@/lib/settingsSections";
+import { DEFAULT_SECTION, SECTIONS, dirtySections, sectionFromHash, MENU } from "@/lib/settingsSections";
 
 test("a hash selects its section, case and whitespace ignored", () => {
   assert.equal(sectionFromHash("#wazuh"), "wazuh");
@@ -33,4 +33,12 @@ test("every sensor setting belongs to exactly one section", () => {
   assert.equal(new Set(all).size, all.length);
   assert.equal(all.length, 23);
   assert.equal(new Set(SECTIONS.map((s) => s.id)).size, SECTIONS.length);
+});
+
+test("the menu reaches every section once, About at the foot", () => {
+  const settings = SECTIONS.map((x) => x.id).filter((id) => id !== "about").sort();
+  const ids = MENU.groups.flatMap((g) => g.ids);
+  assert.deepEqual([...ids].sort(), settings);
+  assert.ok(!ids.includes("about"));
+  for (const id of Object.keys(MENU.labels)) assert.ok(SECTIONS.some((x) => x.id === id), id);
 });

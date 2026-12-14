@@ -16,4 +16,8 @@ export const MUTATIONS = [
    "only sections with a changed key are dirty"],
   ["null-guard", "  if (!saved || !draft) return out;", "  if (!saved && !draft) return out;",
    "only sections with a changed key are dirty"],
+  ["menu-drops-section", '{ title: "Data", ids: ["retention", "wazuh"] },', '{ title: "Data", ids: ["retention"] },', "the menu reaches every section once, About at the foot"],
+  ["menu-dupes-section", '{ title: "Console", ids: ["appearance", "access"] },', '{ title: "Console", ids: ["appearance", "access", "alerts"] },', "the menu reaches every section once, About at the foot"],
+  ["menu-lists-about", '{ title: "Console", ids: ["appearance", "access"] },', '{ title: "Console", ids: ["appearance", "access", "about"] },', "the menu reaches every section once, About at the foot"],
+  ["menu-label-typo", 'labels: { detection: "Thresholds" },', 'labels: { detections: "Thresholds" },', "the menu reaches every section once, About at the foot"],
 ];

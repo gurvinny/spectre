@@ -9,6 +9,7 @@ import { CircleCheck, CircleSlash } from "lucide-react";
 import type { Threat } from "@/lib/types";
 import { severityColor, fmtClock, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { MetaLine } from "@/components/ui";
 
 function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
   const [open, setOpen] = useState(false);
@@ -17,7 +18,7 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
     <div
       className={cn(
         "border-b border-scope-line/60 last:border-0 transition-colors",
-        open && "bg-selection shadow-[inset_3px_0_0_var(--spectre-primary)]",
+        open && "bg-field shadow-[inset_3px_0_0_var(--spectre-primary)]",
       )}
     >
       <button
@@ -27,19 +28,17 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
         className="w-full text-left flex items-start gap-3 px-3 py-2 hover:bg-field"
       >
         <span
-          className="font-mono text-xs mt-0.5 px-1.5 py-0.5 rounded-sm shrink-0"
+          className="font-mono text-xs mt-0.5 px-1.5 py-0.5 rounded-sm shrink-0 min-w-[9ch] text-center"
           style={{ color, background: `color-mix(in oklab, ${color} 14%, transparent)` }}
         >
           {t.severity.toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-sm text-ink truncate">{t.title}</div>
-          <div className="font-mono text-xs text-ink-mute flex items-center gap-2 flex-wrap">
-            <span className="text-ink-dim">{t.rule}</span>
-            {t.band && t.band !== "unknown" && <span>· {t.band}</span>}
-            {t.bssid && <span>· {t.bssid}</span>}
-            <span>· {fmtClock(t.ts)}</span>
-          </div>
+          <MetaLine
+            parts={[t.rule, t.band && t.band !== "unknown" ? t.band : null, t.bssid, fmtClock(t.ts)]}
+            className="font-mono text-xs text-ink-mute"
+          />
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {t.wazuh_sent !== undefined &&
@@ -54,7 +53,7 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
         </div>
       </button>
       {open && (
-        <pre className="mx-3 mb-2 p-3 bg-scope-bg border border-scope-line rounded-sm font-mono text-xs text-ink-dim overflow-x-auto">
+        <pre className="mx-3 mb-2 p-3 bg-surface border border-scope-line rounded-sm font-mono text-xs text-ink-dim overflow-x-auto">
           {JSON.stringify(t.detail, null, 2)}
         </pre>
       )}

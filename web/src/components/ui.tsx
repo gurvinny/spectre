@@ -226,6 +226,22 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
   },
 );
 
+/** "a · b · c" detail line that wraps whole parts. The separator trails each part,
+ *  so a wrapped line may end with a dot but never starts with one. Empty parts drop. */
+export function MetaLine({ parts, className }: { parts: (string | null | undefined)[]; className?: string }) {
+  const shown = parts.filter((p): p is string => Boolean(p));
+  return (
+    <span className={cn("flex flex-wrap gap-x-1.5", className)}>
+      {shown.map((p, i) => (
+        <span key={i} className="whitespace-nowrap">
+          {p}
+          {i < shown.length - 1 && <span aria-hidden="true"> ·</span>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Styled single-choice dropdown: the native element for keyboard and screen
  *  readers, drawn like the other fields with its own chevron. */
 export function Select<T extends string>({

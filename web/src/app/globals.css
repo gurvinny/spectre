@@ -161,8 +161,8 @@
 }
 
 /* ── settings: compact rows that size to the viewport, one screen at xl ── */
-.settings-row { min-height: 2.75rem; padding-block: 0.25rem; }
-.settings-input { height: 2.25rem; }
+.settings-row { min-height: 3rem; padding-block: 0.25rem; }
+.settings-input { height: 2rem; }
 .settings-body { padding-top: 0.5rem !important; }
 .settings-bar {
   position: sticky;
@@ -175,9 +175,9 @@
 }
 @media (min-width: 1280px) {
   .settings-bar { position: static; margin: 0; padding: 0; border: 0; background: none; }
-  .settings-row { min-height: clamp(2.75rem, 5.6vh, 3.25rem); padding-block: 0.125rem; }
-  .settings-input { height: clamp(1.75rem, 3.6vh, 2.5rem); }
-  .settings-body { padding-top: 0.25rem !important; padding-bottom: clamp(0.5rem, 1.6vh, 1.5rem) !important; }
+  .settings-row { min-height: clamp(3rem, 5.6vh, 3.5rem); padding-block: 0.25rem; }
+  .settings-input { height: clamp(2rem, 3.6vh, 2.5rem); }
+  .settings-body { padding-top: 0.25rem !important; padding-bottom: var(--spectre-panel-padding) !important; }
 }
 /* Phone landscape: the bar scrolls away instead of eating a third of the height. */
 @media (max-width: 1279px) and (max-height: 500px) {
@@ -328,6 +328,28 @@
   .frame-grid { grid-template-columns: 8ch 4ch 3ch 10ch 4ch 17ch 17ch 17ch minmax(8ch, 1fr); column-gap: 1.25rem; }
   .frame-grid .fg-xl { display: block; }
 }
+
+/* About hero: a faint radar grid behind the lockup, fading out to the right. */
+.about-hero {
+  background:
+    radial-gradient(circle at 92% 50%, transparent 0 3.5rem, color-mix(in oklab, var(--spectre-primary) 14%, transparent) 3.5rem calc(3.5rem + 1px), transparent calc(3.5rem + 1px) 7rem, color-mix(in oklab, var(--spectre-primary) 11%, transparent) 7rem calc(7rem + 1px), transparent calc(7rem + 1px) 10.5rem, color-mix(in oklab, var(--spectre-primary) 8%, transparent) 10.5rem calc(10.5rem + 1px), transparent calc(10.5rem + 1px)),
+    linear-gradient(120deg, var(--spectre-surface) 40%, color-mix(in oklab, var(--spectre-primary) 7%, var(--spectre-surface)));
+}
+
+/* Number field inside a bordered wrapper (settings): the wrapper draws the focus
+   ring, and the native spinner would crowd the unit suffix. */
+.num-bare { -moz-appearance: textfield; appearance: textfield; }
+/* Unlayered, like the global :focus-visible outline it overrides; a utility
+   class (layered) would lose to it whatever its specificity. */
+.num-bare:focus-visible { outline: none; }
+/* Settings fields draw their own ring (unlayered for the same reason). */
+.field-ring:focus-visible {
+  outline: none;
+  border-color: var(--spectre-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--spectre-primary) 30%, transparent);
+}
+.num-bare::-webkit-inner-spin-button,
+.num-bare::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* Scroll lists fade the edge that still hides rows (useScrollFade sets the
    attributes), so a cut-off row reads as "more below", not as clipped. */
