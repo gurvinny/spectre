@@ -14,7 +14,7 @@ import { usePresence } from "@/hooks/usePresence";
 import { cn } from "@/lib/utils";
 import { useElementSize } from "@/hooks/useElementSize";
 import {
-  MAX_CONTACTS, RSSI_EDGE, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, MAX_CONTACTS, RSSI_EDGE, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
   type Box,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
@@ -179,6 +179,8 @@ export function RadarPPI({
               strokeWidth={1} strokeDasharray={l.db === RSSI_EDGE ? undefined : "2 4"}
             />
           ))}
+          {/* inner ring: -30 dBm and stronger sit on it at their channel angle */}
+          <circle cx={cx} cy={cy} r={INNER_RADIUS * R} fill="none" stroke="var(--spectre-border-strong)" strokeWidth={1} />
           {/* 30-degree ticks outside the edge */}
           {Array.from({ length: 12 }, (_, i) => {
             const a = (i * 30 * Math.PI) / 180;

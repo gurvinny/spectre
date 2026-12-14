@@ -46,11 +46,20 @@ export function bandOf(band: string | null | undefined, ch: number | null): Rada
   return null;
 }
 
-/** RSSI to distance from the centre: -30 dBm or stronger at 0, -90 or weaker at 1. */
+/**
+ * Contacts at RSSI_CENTER or stronger sit on this inner ring rather than the
+ * centre point, so a cluster of strong contacts keeps its channel angles apart.
+ */
+export const INNER_RADIUS = 0.125;
+
+/**
+ * RSSI to distance from the centre: -30 dBm or stronger on the inner ring,
+ * -90 or weaker at the edge (1), linear in dBm between.
+ */
 export function rssiRadius(rssi: number | null): number {
   if (rssi == null || !Number.isFinite(rssi)) return 1;
   const r = (RSSI_CENTER - rssi) / (RSSI_CENTER - RSSI_EDGE);
-  return Math.max(0, Math.min(1, r));
+  return INNER_RADIUS + (1 - INNER_RADIUS) * Math.max(0, Math.min(1, r));
 }
 
 /**

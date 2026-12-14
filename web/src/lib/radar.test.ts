@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  RADIUS_EASE, apChannel, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  INNER_RADIUS, RADIUS_EASE, apChannel, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
 
@@ -16,14 +16,19 @@ const dev = (mac: string, rssi: number, bands = "2.4GHz"): Device => ({
   frames: 1, is_random: 0, last_ssid: null,
 });
 
-test("rssi maps linearly from -30 at the centre to -90 at the edge, clamped", () => {
-  assert.equal(rssiRadius(-30), 0);
+test("rssi maps linearly from -30 at the inner ring to -90 at the edge, clamped", () => {
+  assert.equal(rssiRadius(-30), INNER_RADIUS);
   assert.equal(rssiRadius(-90), 1);
-  assert.equal(rssiRadius(-60), 0.5);
-  assert.equal(rssiRadius(-20), 0);
+  assert.equal(rssiRadius(-60), INNER_RADIUS + (1 - INNER_RADIUS) / 2);
+  assert.equal(rssiRadius(-20), INNER_RADIUS);
   assert.equal(rssiRadius(-100), 1);
   assert.equal(rssiRadius(null), 1);
-  assert.ok(Math.abs(rssiRadius(-50) - 1 / 3) < 1e-9);
+  assert.ok(Math.abs(rssiRadius(-50) - (INNER_RADIUS + (1 - INNER_RADIUS) / 3)) < 1e-9);
+});
+
+test("strong contacts on different channels never share the centre point", () => {
+  assert.ok(INNER_RADIUS > 0);
+  assert.ok(rssiRadius(-10) > 0);
 });
 
 test("2.4 GHz channels run down the left half and 5 GHz down the right, low channels on top", () => {

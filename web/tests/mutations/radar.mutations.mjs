@@ -2,11 +2,15 @@
 export const TARGET = "src/lib/radar.ts";
 export const TESTS = "src/lib/radar.test.ts";
 export const MUTATIONS = [
-  ["radius-unclamped", "return Math.max(0, Math.min(1, r));", "return r;",
-   "rssi maps linearly from -30 at the centre to -90 at the edge, clamped"],
+  ["radius-unclamped", "(1 - INNER_RADIUS) * Math.max(0, Math.min(1, r));", "(1 - INNER_RADIUS) * r;",
+   "rssi maps linearly from -30 at the inner ring to -90 at the edge, clamped"],
+  ["no-inner-ring", "export const INNER_RADIUS = 0.125;", "export const INNER_RADIUS = 0;",
+   "strong contacts on different channels never share the centre point"],
+  ["inner-not-scaled", "  return INNER_RADIUS + (1 - INNER_RADIUS) * Math.max", "  return INNER_RADIUS + Math.max",
+   "rssi maps linearly from -30 at the inner ring to -90 at the edge, clamped"],
   ["radius-inverted", "const r = (RSSI_CENTER - rssi) / (RSSI_CENTER - RSSI_EDGE);",
    "const r = 1 - (RSSI_CENTER - rssi) / (RSSI_CENTER - RSSI_EDGE);",
-   "rssi maps linearly from -30 at the centre to -90 at the edge, clamped"],
+   "rssi maps linearly from -30 at the inner ring to -90 at the edge, clamped"],
   ["bands-swapped", 'const deg = band === "5" ? -90 + fromTop : -90 - fromTop;',
    'const deg = band === "5" ? -90 - fromTop : -90 + fromTop;',
    "2.4 GHz channels run down the left half and 5 GHz down the right, low channels on top"],
