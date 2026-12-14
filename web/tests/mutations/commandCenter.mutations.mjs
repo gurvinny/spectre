@@ -46,4 +46,10 @@ export const MUTATIONS = [
    "band and channel read from the threat and its evidence"],
   ["band-unknown-shown", 'if (!band || band === "unknown") return null;', "if (!band) return null;",
    "band and channel read from the threat and its evidence"],
+  ["stretch-no-cap", "  return Math.min(rowHeight * maxGrow, Math.max(rowHeight, available / count));", "  return Math.max(rowHeight, available / count);", "whole rows stretch to fill the slack, within limits"],
+  ["stretch-shrinks", "  return Math.min(rowHeight * maxGrow, Math.max(rowHeight, available / count));", "  return Math.min(rowHeight * maxGrow, available / count);", "whole rows stretch to fill the slack, within limits"],
+  ["stretch-none", "  return Math.min(rowHeight * maxGrow, Math.max(rowHeight, available / count));", "  return rowHeight;", "whole rows stretch to fill the slack, within limits"],
+  ["stretch-zero-count", "  if (!(count > 0) || !Number.isFinite(available)) return rowHeight;", "  if (!Number.isFinite(available)) return rowHeight;", "whole rows stretch to fill the slack, within limits"],
+  ["stretch-nan", "  if (!(count > 0) || !Number.isFinite(available)) return rowHeight;", "  if (!(count > 0)) return rowHeight;", "whole rows stretch to fill the slack, within limits"],
+  ["stretch-grow-default", "rowHeight: number, maxGrow = 1.5)", "rowHeight: number, maxGrow = 2)", "whole rows stretch to fill the slack, within limits"],
 ];

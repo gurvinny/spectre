@@ -175,7 +175,7 @@
 }
 @media (min-width: 1280px) {
   .settings-bar { position: static; margin: 0; padding: 0; border: 0; background: none; }
-  .settings-row { min-height: clamp(1.875rem, 4.4vh, 3.25rem); padding-block: 0; }
+  .settings-row { min-height: clamp(2.75rem, 5.6vh, 3.25rem); padding-block: 0.125rem; }
   .settings-input { height: clamp(1.75rem, 3.6vh, 2.5rem); }
   .settings-body { padding-top: 0.25rem !important; padding-bottom: clamp(0.5rem, 1.6vh, 1.5rem) !important; }
 }
@@ -321,11 +321,11 @@
 .frame-grid > .frame-row > span { padding-block: 1px; }
 .frame-grid > .frame-row:hover > span { background: var(--spectre-field); }
 @media (min-width: 768px) {
-  .frame-grid { grid-template-columns: 8ch 3ch 3ch 10ch 4ch 17ch 17ch minmax(8ch, 1fr); column-gap: 0.75rem; }
+  .frame-grid { grid-template-columns: 8ch 4ch 3ch 10ch 4ch 17ch 17ch minmax(8ch, 1fr); column-gap: 0.75rem; }
   .frame-grid .fg-md { display: block; }
 }
 @media (min-width: 1280px) {
-  .frame-grid { grid-template-columns: 8ch 3ch 3ch 10ch 4ch 17ch 17ch 17ch minmax(8ch, 1fr); column-gap: 1.25rem; }
+  .frame-grid { grid-template-columns: 8ch 4ch 3ch 10ch 4ch 17ch 17ch 17ch minmax(8ch, 1fr); column-gap: 1.25rem; }
   .frame-grid .fg-xl { display: block; }
 }
 

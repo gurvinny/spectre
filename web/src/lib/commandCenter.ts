@@ -60,6 +60,16 @@ export function fitCount(available: number, rowHeight: number, min = 1, max = 50
 }
 
 /**
+ * Row height that shares the leftover space among `count` whole rows, so a list
+ * snapped to whole rows ends flush with its panel instead of leaving up to a
+ * row of slack. Never shorter than `rowHeight`, never more than `maxGrow` times it.
+ */
+export function stretchRowHeight(available: number, count: number, rowHeight: number, maxGrow = 1.5): number {
+  if (!(count > 0) || !Number.isFinite(available)) return rowHeight;
+  return Math.min(rowHeight * maxGrow, Math.max(rowHeight, available / count));
+}
+
+/**
  * Strongest signal heard on each channel, in dBm: the peak over the live frame
  * window and the access points' last readings. Channels with no reading are absent.
  */

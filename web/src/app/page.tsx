@@ -22,7 +22,7 @@ import { Pill, SeverityBadge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { fmtClock, frameColor, timeAgo } from "@/lib/format";
 import {
-  WINDOWS, bandChannel, detectionId, detectionQueue, fitCount, fmtBand, fmtChannel, peakByChannel,
+  WINDOWS, bandChannel, detectionId, detectionQueue, fitCount, stretchRowHeight, fmtBand, fmtChannel, peakByChannel,
   resolveSelection, selectionKey, threatChannel, type SeverityFilter, type WindowValue,
 } from "@/lib/commandCenter";
 import type { AccessPoint, Device, Frame, Threat } from "@/lib/types";
@@ -427,7 +427,9 @@ function useFit(rowH: number, headerH: number, enabled: boolean, fallback: numbe
   // The table head's real height once it has rendered; the estimate until then.
   const head = ref.current?.querySelector("thead")?.getBoundingClientRect().height || headerH;
   const n = enabled ? fitCount(size.height - head, rowH, 1, 60) : fallback;
-  return [ref, n] as const;
+  // Rows that share the leftover space, so the list ends flush with the panel.
+  const fill = enabled ? stretchRowHeight(size.height - head, n, rowH) : rowH;
+  return [ref, n, fill] as const;
 }
 
 export default function CommandCenterPage() {
@@ -474,7 +476,7 @@ export default function CommandCenterPage() {
   const queueRowH = Math.round(clamp(30, vh * 0.046, 52));
   const frameRowH = Math.round(clamp(22, vh * 0.03, 34));
   const [queueRef, queueFit] = useFit(queueRowH, 28, desktop, tablet ? 6 : 3);
-  const [framesRef, framesFit] = useFit(frameRowH, 26, desktop, tablet ? 8 : 4);
+  const [framesRef, framesFit, framesRowH] = useFit(frameRowH, 26, desktop, tablet ? 8 : 4);
   const motion = !useMedia("(prefers-reduced-motion: reduce)");
   const ticker = useFrameTicker(frames, framesFit + 1, motion);
   const queueRows = queue.slice(0, Math.max(1, queueFit));
@@ -562,7 +564,7 @@ export default function CommandCenterPage() {
           {!frames.length ? (
             <p className="font-mono text-xs text-muted py-6">awaiting frames…</p>
           ) : desktop || tablet ? (
-            <FramesTable ticker={ticker} visible={framesFit} rowH={desktop ? frameRowH : 32} animate={motion} />
+            <FramesTable ticker={ticker} visible={framesFit} rowH={desktop ? framesRowH : 32} animate={motion} />
           ) : (
             <FramesList ticker={ticker} visible={framesFit} animate={motion} />
           )}

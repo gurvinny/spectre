@@ -1,7 +1,7 @@
 /**
  * Live spectrum analyzer. Bars ease toward the current per-channel activity, a
- * decaying peak-hold line tops each channel, a scan highlight sweeps across, and a
- * dB-style grid frames it. 2.4 GHz channels read in the accent, 5 GHz in violet.
+ * decaying peak-hold line tops each channel, and a dB-style grid frames it.
+ * No glow or sweep band: both read as smear on a chart meant for reading. 2.4 GHz channels read in the accent, 5 GHz in violet.
  * Canvas-rendered for smooth 60 fps; falls back to a static frame under
  * prefers-reduced-motion. Author: gurvinny
  */
@@ -39,7 +39,6 @@ export function SpectrumAnalyzer({
     let raf = 0;
     let w = 0;
     const h = height;
-    let sweep = -0.1;
 
     const css = (name: string, fb: string) =>
       getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb;
@@ -130,12 +129,7 @@ export function SpectrumAnalyzer({
         g.addColorStop(0, color);
         g.addColorStop(1, `${color}44`);
         ctx!.fillStyle = g;
-        if (b.cur > 0.6) {
-          ctx!.shadowColor = color;
-          ctx!.shadowBlur = 10;
-        }
         ctx!.fillRect(x, y, bw, bh);
-        ctx!.shadowBlur = 0;
 
         // peak-hold tick
         const py = plotH - Math.max(1, b.peak * span);
@@ -153,19 +147,6 @@ export function SpectrumAnalyzer({
           ctx!.textAlign = "left";
         }
       });
-
-      // scan highlight sweep
-      if (!reduce.matches) {
-        const sx = plotX + sweep * plotW;
-        const sg = ctx!.createLinearGradient(sx - 40, 0, sx + 40, 0);
-        sg.addColorStop(0, "transparent");
-        sg.addColorStop(0.5, `${accent}22`);
-        sg.addColorStop(1, "transparent");
-        ctx!.fillStyle = sg;
-        ctx!.fillRect(sx - 40, 0, 80, plotH);
-        sweep += 0.004;
-        if (sweep > 1.1) sweep = -0.1;
-      }
     }
 
     let acc = 0;

@@ -192,7 +192,7 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
                       <span>{timeAgo(a.last_seen)}</span>
                     </p>
                   </div>
-                  <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} />
+                  <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} always />
                 </li>
               );
             })}
@@ -231,8 +231,8 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
   );
 }
 
-/** Allowlist toggle: shown on row hover/focus (always on touch); trusted rows keep a shield. */
-function TrustControl({ a, trusted, onToggle }: { a: AccessPoint; trusted: boolean; onToggle: () => void }) {
+/** Allowlist toggle: shown on row hover/focus (always on touch and in phone cards); trusted rows keep a shield. */
+function TrustControl({ a, trusted, onToggle, always = false }: { a: AccessPoint; trusted: boolean; onToggle: () => void; always?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 min-h-7 shrink-0">
       {trusted && (
@@ -247,7 +247,7 @@ function TrustControl({ a, trusted, onToggle }: { a: AccessPoint; trusted: boole
         className={cn(
           "inline-flex items-center gap-1.5 h-9 md:h-7 px-2 rounded-[var(--spectre-control-radius)] border border-line text-xs font-medium",
           "text-muted hover:text-text hover:bg-field focus-visible:outline-2 focus-visible:outline-primary",
-          "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity",
+          !always && "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity",
         )}
       >
         {trusted ? null : <ShieldPlus size={13} aria-hidden="true" />}

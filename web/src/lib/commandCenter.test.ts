@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  bandChannel, detectionId, detectionQueue, fitCount, fmtBand, fmtChannel, peakByChannel,
+  bandChannel, detectionId, detectionQueue, fitCount, stretchRowHeight, fmtBand, fmtChannel, peakByChannel,
   resolveSelection, selectionKey, threatChannel,
 } from "@/lib/commandCenter";
 import type { AccessPoint, Frame, Threat } from "@/lib/types";
@@ -97,4 +97,17 @@ test("band and channel read from the threat and its evidence", () => {
   assert.equal(fmtBand("weird"), "weird");
   assert.equal(fmtBand(null), null);
   assert.equal(fmtChannel(11), "11");
+});
+
+test("whole rows stretch to fill the slack, within limits", () => {
+  // 4 rows of 22 in 104: 16 px slack shared, 26 each.
+  assert.equal(stretchRowHeight(104, 4, 22), 26);
+  // Never shorter than the base height.
+  assert.equal(stretchRowHeight(60, 4, 22), 22);
+  // Never more than maxGrow times it.
+  assert.equal(stretchRowHeight(400, 2, 22), 33);
+  assert.equal(stretchRowHeight(400, 2, 22, 2), 44);
+  // Nothing to share among, or a bad measurement: the base height.
+  assert.equal(stretchRowHeight(104, 0, 22), 22);
+  assert.equal(stretchRowHeight(Number.NaN, 4, 22), 22);
 });

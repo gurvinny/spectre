@@ -17,7 +17,7 @@ function ThreatRow({ t, expandable }: { t: Threat; expandable: boolean }) {
     <div
       className={cn(
         "border-b border-scope-line/60 last:border-0 transition-colors",
-        open && "bg-field shadow-[inset_3px_0_0_var(--spectre-primary)]",
+        open && "bg-selection shadow-[inset_3px_0_0_var(--spectre-primary)]",
       )}
     >
       <button
