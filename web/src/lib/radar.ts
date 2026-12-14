@@ -180,3 +180,15 @@ export function placeLabels(
   });
   return keep;
 }
+
+/** Share of the gap to a new reading a contact covers per update, so RSSI noise does not jitter it. */
+export const RADIUS_EASE = 0.5;
+
+/**
+ * Display radius after a new reading: part way from where the contact was
+ * drawn toward its new measured radius. A new contact starts on its reading.
+ */
+export function easeRadius(prev: number | undefined, next: number, k = RADIUS_EASE): number {
+  if (prev === undefined) return next;
+  return prev + (next - prev) * k;
+}

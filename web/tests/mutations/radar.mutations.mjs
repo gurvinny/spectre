@@ -47,4 +47,10 @@ export const MUTATIONS = [
    "labels skip overlaps, obstacles and out-of-bounds, up to the max"],
   ["touching-overlaps", "return a.x < b.x + b.w && b.x < a.x + a.w", "return a.x <= b.x + b.w && b.x <= a.x + a.w",
    "labels skip overlaps, obstacles and out-of-bounds, up to the max"],
+  ["ease-jumps", "  return prev + (next - prev) * k;", "  return next;",
+   "a moving contact covers RADIUS_EASE of the gap per update"],
+  ["ease-sticks", "  return prev + (next - prev) * k;", "  return prev;",
+   "a moving contact covers RADIUS_EASE of the gap per update"],
+  ["new-contact-at-centre", "  if (prev === undefined) return next;", "  if (prev === undefined) return 0;",
+   "a new contact is drawn on its reading"],
 ];

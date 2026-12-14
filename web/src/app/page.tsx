@@ -14,7 +14,8 @@ import { useLive } from "@/components/LiveProvider";
 import { usePoll } from "@/hooks/usePoll";
 import { useElementSize } from "@/hooks/useElementSize";
 import { useLiveCount } from "@/hooks/useLiveCount";
-import { TICK_MS, useFrameTicker, type TickFrame } from "@/hooks/useFrameTicker";
+import { useFrameTicker, type TickFrame, type Ticker } from "@/hooks/useFrameTicker";
+import { slideMs } from "@/lib/frameTicker";
 import { ChannelSpectrum } from "@/components/command/ChannelSpectrum";
 import { RadarPPI } from "@/components/viz/RadarPPI";
 import { Pill, SeverityBadge } from "@/components/ui";
@@ -138,7 +139,7 @@ function Kpi({ label, value, sub, short, alert }: { label: string; value: number
   );
 }
 
-const th = "text-left font-mono text-[0.6875rem] font-medium text-muted tracking-wide px-2 first:pl-0 last:pr-0 pb-2 whitespace-nowrap";
+const th = "text-left font-mono text-[0.6875rem] font-medium text-muted tracking-wide px-2 first:pl-2.5 last:pr-0 pb-2 whitespace-nowrap";
 
 function QueueTable({
   rows, selected, onSelect, rowH,
@@ -289,13 +290,15 @@ function SelectedDetection({ t }: { t: Threat | null }) {
 
 /**
  * When new frames land on top, slide the rows already shown down by the height
- * of what arrived, so the list scrolls like a live capture instead of jumping.
+ * of what arrived. The slide is short and the list then holds still until the
+ * next row, so it can be read. A slide still running is carried into the next.
  */
-function useSlideIn<T extends HTMLElement>(rows: TickFrame[], animate: boolean) {
+function useSlideIn<T extends HTMLElement>(t: Ticker, animate: boolean) {
   const ref = useRef<T>(null);
   const first = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
+    const rows = t.rows;
     const prev = first.current;
     first.current = rows[0]?.seq ?? null;
     if (!el || !animate || prev == null) return;
@@ -304,11 +307,18 @@ function useSlideIn<T extends HTMLElement>(rows: TickFrame[], animate: boolean) 
     const kids = Array.from(el.children) as HTMLElement[];
     const shift = kids.slice(0, k).reduce((h, c) => h + c.getBoundingClientRect().height, 0);
     if (!shift) return;
-    el.animate([{ transform: `translateY(-${shift}px)` }, { transform: "translateY(0)" }], {
-      duration: TICK_MS * 0.95,
+    // Pick up wherever a slide still in flight has got to.
+    let carry = 0;
+    const running = el.getAnimations();
+    if (running.length) {
+      carry = -new DOMMatrixReadOnly(getComputedStyle(el).transform).m42 || 0;
+      running.forEach((a) => a.cancel());
+    }
+    el.animate([{ transform: `translateY(-${shift + Math.max(0, carry)}px)` }, { transform: "translateY(0)" }], {
+      duration: slideMs(t.step),
       easing: "cubic-bezier(.2,.7,.3,1)",
     });
-  }, [rows, animate]);
+  }, [t, animate]);
   return ref;
 }
 
@@ -318,9 +328,19 @@ function entryTint(f: Frame): string {
   return f.band.startsWith("5") ? "var(--spectre-band-5)" : "var(--spectre-band-24)";
 }
 
-function FramesTable({ rows, rowH, animate }: { rows: TickFrame[]; rowH: number; animate: boolean }) {
-  const body = useSlideIn<HTMLTableSectionElement>(rows, animate);
+function FramesTable({ ticker, visible, rowH, animate }: { ticker: Ticker; visible: number; rowH: number; animate: boolean }) {
+  const body = useSlideIn<HTMLTableSectionElement>(ticker, animate);
+  const head = useRef<HTMLTableSectionElement>(null);
+  const [headH, setHeadH] = useState(26);
+  useLayoutEffect(() => {
+    const h = head.current?.getBoundingClientRect().height;
+    if (h && Math.abs(h - headH) > 0.5) setHeadH(h);
+  });
+  // One row more than fits is rendered under the clip, so the bottom never
+  // opens a gap while the list slides down.
+  const rows = ticker.rows.slice(0, visible + 1);
   return (
+    <div className="overflow-hidden" style={{ height: headH + visible * rowH }}>
     <table className="w-full table-fixed border-collapse font-mono text-xs">
       <colgroup>
         <col className="w-[4.75rem]" />
@@ -330,7 +350,7 @@ function FramesTable({ rows, rowH, animate }: { rows: TickFrame[]; rowH: number;
         <col className="w-[2.75rem]" />
         <col />
       </colgroup>
-      <thead className="relative z-10 bg-[var(--spectre-surface)]">
+      <thead ref={head} className="relative z-10 bg-[var(--spectre-surface)]">
         <tr>
           <th scope="col" className={th}>Time</th>
           <th scope="col" className={th}>Band</th>
@@ -349,7 +369,7 @@ function FramesTable({ rows, rowH, animate }: { rows: TickFrame[]; rowH: number;
               style={{ height: rowH, ["--frame-tint" as string]: entryTint(f) }}
               className={cn("border-t border-line", animate && "frame-in")}
             >
-              <td className="pr-2 text-muted tabular-nums whitespace-nowrap">{fmtClock(f.ts)}</td>
+              <td className="pl-2.5 pr-2 text-muted tabular-nums whitespace-nowrap">{fmtClock(f.ts)}</td>
               <td className={cn("px-2 whitespace-nowrap", five ? "text-band5" : "text-band24")}>{fmtBand(f.band) ?? "—"}</td>
               <td className="px-2 text-muted tabular-nums">{f.ch != null ? fmtChannel(f.ch) : "—"}</td>
               <td className="px-2 truncate font-medium" style={{ color: f.type === "PROBE_REQ" ? "var(--spectre-warning)" : frameColorText(f.type) }}>
@@ -362,6 +382,7 @@ function FramesTable({ rows, rowH, animate }: { rows: TickFrame[]; rowH: number;
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -371,8 +392,9 @@ function frameColorText(type: string): string {
   return "var(--spectre-text)";
 }
 
-function FramesList({ rows, animate }: { rows: TickFrame[]; animate: boolean }) {
-  const list = useSlideIn<HTMLUListElement>(rows, animate);
+function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: number; animate: boolean }) {
+  const list = useSlideIn<HTMLUListElement>(ticker, animate);
+  const rows = ticker.rows.slice(0, visible);
   return (
     <ul ref={list} className="flex flex-col">
       {rows.map((f) => (
@@ -448,7 +470,7 @@ export default function CommandCenterPage() {
   const [queueRef, queueFit] = useFit(queueRowH, 28, desktop, tablet ? 6 : 3);
   const [framesRef, framesFit] = useFit(frameRowH, 26, desktop, tablet ? 8 : 4);
   const motion = !useMedia("(prefers-reduced-motion: reduce)");
-  const ticker = useFrameTicker(frames, framesFit, motion);
+  const ticker = useFrameTicker(frames, framesFit + 1, motion);
   const queueRows = queue.slice(0, Math.max(1, queueFit));
 
   const fps = overview?.fps ?? 0;
@@ -534,9 +556,9 @@ export default function CommandCenterPage() {
           {!frames.length ? (
             <p className="font-mono text-xs text-muted py-6">awaiting frames…</p>
           ) : desktop || tablet ? (
-            <FramesTable rows={ticker} rowH={desktop ? frameRowH : 32} animate={motion} />
+            <FramesTable ticker={ticker} visible={framesFit} rowH={desktop ? frameRowH : 32} animate={motion} />
           ) : (
-            <FramesList rows={ticker} animate={motion} />
+            <FramesList ticker={ticker} visible={framesFit} animate={motion} />
           )}
         </div>
       </CcPanel>

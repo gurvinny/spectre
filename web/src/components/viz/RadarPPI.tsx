@@ -3,14 +3,18 @@
  * inside its band's half (2.4 GHz left, 5 GHz right, lowest channel at the top)
  * and the distance from the centre is RSSI on a linear dBm scale. At most
  * MAX_CONTACTS are drawn, flagged first, then the strongest; the rest are
- * counted. Redrawn when the data changes, with no animation.
+ * counted. There is no sweep: contacts glide to each new reading (RSSI eased so
+ * noise does not jitter them), fade in when first heard and out when dropped,
+ * and a flagged contact carries a slow pulse ring. Reduced motion draws still.
  */
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePresence } from "@/hooks/usePresence";
+import { cn } from "@/lib/utils";
 import { useElementSize } from "@/hooks/useElementSize";
 import {
-  MAX_CONTACTS, RSSI_EDGE, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  MAX_CONTACTS, RSSI_EDGE, easeRadius, RSSI_RINGS, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
   type Box,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
@@ -21,6 +25,8 @@ const BAND_LABEL_H = 18;
 const LEGEND_H = 34; // two lines
 const EDGE_PAD = 8;
 const SIDE_KEY_W = 128;
+/** How long a dropped contact takes to fade out, in ms (matches .radar-blip opacity). */
+const EXIT_MS = 450;
 
 const COLOR = {
   "2.4": "var(--spectre-band-24)",
@@ -51,6 +57,29 @@ export function RadarPPI({
     () => radarContacts(aps, devices, threatIds, deviceChannels, cap),
     [aps, devices, threatIds, deviceChannels, cap],
   );
+  // Each update moves a contact part way to its new reading; the CSS transition
+  // carries it the rest of the way smoothly.
+  const drawn = useRef<Map<string, number>>(new Map());
+  const eased = useMemo(() => {
+    const next = new Map<string, number>();
+    const out = contacts.map((c) => {
+      const r = easeRadius(drawn.current.get(c.id), c.radius);
+      next.set(c.id, r);
+      return r === c.radius ? c : { ...c, radius: r };
+    });
+    drawn.current = next;
+    return out;
+  }, [contacts]);
+  const [motion, setMotion] = useState(true);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setMotion(!m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  const present = usePresence(eased, EXIT_MS, motion);
+  const gid = `radar-depth-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   const w = box.width;
   const h = height ?? box.height;
@@ -81,16 +110,17 @@ export function RadarPPI({
     ringLabels.push({ db, r, text, box: { x: cx + 3, y: cy + r - FONT - 1, w: text.length * CHAR_W, h: FONT + 2 } });
   }
 
-  const points = contacts.map((c) => ({ c, ...pos(c.angle, c.radius) }));
-  const dotBoxes: Box[] = points.map((p) => {
-    const r = p.c.flagged ? 6.5 : 3;
+  const points = present.map((c) => ({ c, ...pos(c.angle, c.radius) }));
+  const active = points.filter((p) => !p.c.leaving);
+  const dotBoxes: Box[] = active.map((p) => {
+    const r = p.c.flagged ? 7 : 3.75;
     return { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r };
   });
   const bandBoxes: Box[] = [
     { x: side ? 0 : cx - 8 - 7 * CHAR_W, y: 0, w: 7 * CHAR_W, h: 16 },
     { x: side ? size - 5 * CHAR_W : cx + 8, y: 0, w: 5 * CHAR_W, h: 16 },
   ];
-  const candidates: Box[] = points.map((p) => {
+  const candidates: Box[] = active.map((p) => {
     const tw = Math.min(p.c.label.length, 16) * CHAR_W;
     const left = p.x < cx;
     return { x: left ? p.x - 11 - tw : p.x + 7, y: p.y - FONT / 2 - 3, w: tw + 4, h: FONT + 6 };
@@ -106,13 +136,34 @@ export function RadarPPI({
       : [],
   );
 
+  const labelAt = new Map<string, Box>();
+  active.forEach((p, i) => { if (labelled.has(i)) labelAt.set(p.c.id, candidates[i]); });
+
   const flaggedCount = contacts.filter((c) => c.flagged).length;
   const summary = `Threat radar: ${contacts.length} contacts shown${hidden ? `, ${hidden} more not shown` : ""}, ${flaggedCount} flagged`;
 
   return (
     <div ref={ref} className="w-full h-full min-h-0" style={height ? { height } : undefined}>
       {w > 0 && h > 0 && (
-        <svg width={w} height={h} role="img" aria-label={summary} className="block" style={{ fontFamily: "var(--spectre-font-data)" }}>
+        <svg
+          width={w} height={h} role="img" aria-label={summary} className="block"
+          shapeRendering="geometricPrecision" textRendering="geometricPrecision"
+          style={{ fontFamily: "var(--spectre-font-data)" }}
+        >
+          <defs>
+            <radialGradient id={gid}>
+              <stop offset="0" style={{ stopColor: "var(--spectre-text)", stopOpacity: 0.06 }} />
+              <stop offset="1" style={{ stopColor: "var(--spectre-text)", stopOpacity: 0 }} />
+            </radialGradient>
+          </defs>
+          {/* disc: each band half faintly tinted, a soft depth toward the centre */}
+          {R > 0 && (
+            <>
+              <path d={`M ${cx} ${cy - R} A ${R} ${R} 0 0 0 ${cx} ${cy + R} Z`} fill={COLOR["2.4"]} fillOpacity={0.05} />
+              <path d={`M ${cx} ${cy - R} A ${R} ${R} 0 0 1 ${cx} ${cy + R} Z`} fill={COLOR["5"]} fillOpacity={0.05} />
+              <circle cx={cx} cy={cy} r={R} fill={`url(#${gid})`} />
+            </>
+          )}
           {/* band labels */}
           <text x={side ? 0 : cx - 8} y={12} textAnchor={side ? "start" : "end"} fontSize={FONT} fill={COLOR["2.4"]}>
             2.4 GHz
@@ -143,18 +194,25 @@ export function RadarPPI({
           {/* band divider */}
           <line x1={cx} y1={cy - R - 5} x2={cx} y2={cy + R + 5} stroke="var(--spectre-border-strong)" strokeWidth={1} />
 
-          {/* contacts: unflagged under flagged */}
+          {/* contacts: unflagged under flagged; each glides between readings */}
           {[...points].reverse().map(({ c, x, y }) => (
-            <g key={c.id}>
+            <g
+              key={c.id}
+              className={cn("radar-blip", c.leaving && "is-leaving")}
+              style={{ transform: `translate(${x}px, ${y}px)` }}
+            >
               <title>{`${c.label} · ${c.band} GHz${c.ch != null ? ` CH ${c.ch}` : ""} · ${c.rssi ?? "?"} dBm${c.flagged ? " · flagged" : ""}`}</title>
-              {c.flagged ? (
-                <>
-                  <circle cx={x} cy={y} r={5.5} fill="none" stroke={COLOR.flagged} strokeWidth={1} />
-                  <circle cx={x} cy={y} r={3} fill={COLOR.flagged} />
-                </>
-              ) : (
-                <circle cx={x} cy={y} r={2} fill={COLOR[c.band]} />
-              )}
+              <g className="radar-blip-in">
+                {c.flagged ? (
+                  <>
+                    <circle r={6} fill="none" stroke={COLOR.flagged} strokeWidth={1.25} className="radar-pulse" />
+                    <circle r={6} fill="var(--spectre-surface)" fillOpacity={0.6} stroke={COLOR.flagged} strokeWidth={1.25} />
+                    <circle r={3.25} fill={COLOR.flagged} />
+                  </>
+                ) : (
+                  <circle r={2.75} fill={COLOR[c.band]} stroke="var(--spectre-surface)" strokeWidth={1} />
+                )}
+              </g>
             </g>
           ))}
           {/* ring labels over the dots, haloed so a dot under one never hides it */}
@@ -167,17 +225,22 @@ export function RadarPPI({
               {l.text}
             </text>
           ))}
-          {points.map(({ c }, i) =>
-            labelled.has(i) ? (
-              <text
-                key={`l${c.id}`} x={candidates[i].x + 2} y={candidates[i].y + FONT + 2}
-                fontSize={FONT}
-                fill={c.flagged ? COLOR.flagged : "var(--spectre-text)"}
-              >
-                {c.label.length > 16 ? `${c.label.slice(0, 15)}…` : c.label}
-              </text>
-            ) : null,
-          )}
+          {/* labels ride with their contact */}
+          {points.map(({ c, x, y }) => {
+            const box = labelAt.get(c.id);
+            if (!box) return null;
+            return (
+              <g key={`l${c.id}`} className="radar-blip" style={{ transform: `translate(${x}px, ${y}px)` }}>
+                <text
+                  x={box.x - x + 2} y={box.y - y + FONT + 2} fontSize={FONT} className="radar-label"
+                  fill={c.flagged ? COLOR.flagged : "var(--spectre-text)"}
+                  stroke="var(--spectre-surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
+                >
+                  {c.label.length > 16 ? `${c.label.slice(0, 15)}…` : c.label}
+                </text>
+              </g>
+            );
+          })}
 
           {side ? (
             <g transform={`translate(${size + 16}, ${Math.max(14, h / 2 - 34)})`} fontSize={FONT}>

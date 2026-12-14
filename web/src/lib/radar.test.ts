@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  apChannel, bandOf, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
+  RADIUS_EASE, apChannel, bandOf, easeRadius, channelAngle, lastChannelBySource, placeLabels, radarContacts, rssiRadius,
 } from "@/lib/radar";
 import type { AccessPoint, Device, Frame } from "@/lib/types";
 
@@ -118,4 +118,16 @@ test("labels skip overlaps, obstacles and out-of-bounds, up to the max", () => {
   assert.deepEqual(placeLabels([b(95, 0)], [], { x: 0, y: 0, w: 100, h: 100 }), []);
   // touching edges do not overlap
   assert.deepEqual(placeLabels([b(0, 0), b(10, 0)]), [0, 1]);
+});
+
+test("a new contact is drawn on its reading", () => {
+  assert.equal(easeRadius(undefined, 0.4), 0.4);
+});
+
+test("a moving contact covers RADIUS_EASE of the gap per update", () => {
+  assert.equal(easeRadius(0.25, 0.75), 0.25 + 0.5 * RADIUS_EASE);
+  assert.equal(easeRadius(0.75, 0.25), 0.75 - 0.5 * RADIUS_EASE);
+  assert.equal(easeRadius(0.5, 0.5), 0.5);
+  assert.equal(easeRadius(0.25, 0.75, 1), 0.75);
+  assert.equal(easeRadius(0.25, 0.75, 0), 0.25);
 });
