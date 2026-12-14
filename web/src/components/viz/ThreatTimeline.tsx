@@ -9,6 +9,7 @@ import type { EChartsCoreOption } from "echarts";
 import { Chart } from "./Chart";
 import { axisStyle, chartBase } from "@/lib/echartsTheme";
 import type { Threat } from "@/lib/types";
+import { threatTooltipHtml } from "@/lib/threatTooltip";
 
 const LEVELS = ["critical", "high", "medium", "low", "info"] as const;
 
@@ -42,7 +43,7 @@ export function ThreatTimeline({
 
     return {
       ...chartBase(p),
-      grid: { top: 12, right: 16, bottom: 22, left: 70, containLabel: true },
+      grid: { top: present.length > 1 ? 26 : 12, right: 16, bottom: 4, left: 8, containLabel: true },
       legend: {
         show: present.length > 1,
         top: 0,
@@ -57,14 +58,15 @@ export function ThreatTimeline({
         formatter: (o: unknown) => {
           const d = (o as { data: { value: [number, number]; t: Threat } }).data;
           const t = d.t;
-          return `<b>${t.title}</b><br/>${t.severity.toUpperCase()} · ${t.rule}<br/>${new Date(
-            t.ts * 1000,
-          ).toLocaleTimeString([], { hour12: false })}`;
+          return threatTooltipHtml(t, new Date(t.ts * 1000).toLocaleTimeString([], { hour12: false }));
         },
       },
       xAxis: {
         type: "time",
         ...axisStyle(p),
+        // Clock labels only, and never two on top of each other on a phone.
+        axisLabel: { ...axisStyle(p).axisLabel, hideOverlap: true, formatter: "{HH}:{mm}" },
+        splitNumber: 4,
         splitLine: { show: false },
       },
       yAxis: {

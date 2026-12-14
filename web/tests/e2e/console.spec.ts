@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
 });
 
-const ROUTES = ["/", "/spectrum", "/inventory", "/threats", "/boards", "/settings", "/battlespace"];
+const ROUTES = ["/", "/spectrum", "/live", "/inventory", "/threats", "/boards", "/settings", "/battlespace"];
 
 for (const route of ROUTES) {
   test(`route ${route} mounts without errors`, async ({ page }) => {
@@ -45,6 +45,25 @@ for (const route of ROUTES) {
     ).toEqual([]);
   });
 }
+
+// The console errors above include CSP refusals, so a policy too tight for a
+// route fails that route. This checks the policy is actually served.
+test("every route is served with the CSP and hardening headers", async ({ request }) => {
+  for (const route of ROUTES) {
+    const res = await request.get(route);
+    const h = res.headers();
+    const csp = h["content-security-policy"] ?? "";
+    expect(csp, route).toContain("frame-ancestors 'none'");
+    expect(csp, route).toContain("object-src 'none'");
+    expect(csp, route).not.toContain("unsafe-eval");
+    const api = new URL(process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8100");
+    expect(csp, route).toContain(`connect-src 'self' ${api.origin} ws://${api.host}`);
+    expect(h["x-content-type-options"], route).toBe("nosniff");
+    expect(h["x-frame-options"], route).toBe("DENY");
+    expect(h["referrer-policy"], route).toBe("no-referrer");
+    expect(h["x-powered-by"], route).toBeUndefined();
+  }
+});
 
 test("a page load shows the threats stored before it", async ({ page, context }) => {
   const api = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8100";
