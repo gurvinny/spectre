@@ -34,7 +34,7 @@ html[data-theme="light"] {
   --spectre-border-strong: #b9c7ce;
   --spectre-text: #142a35;
   --spectre-text-muted: #516974;
-  --spectre-primary: #0b756b;
+  --spectre-primary: #08645b;
   --spectre-primary-text: #ffffff;
   --spectre-primary-soft: #e1f0eb;
   --spectre-selection: #f8edf0;
@@ -44,6 +44,8 @@ html[data-theme="light"] {
   --spectre-warning: #865400;
   --spectre-warning-soft: #faf0dd;
   --spectre-info: #355f99;
+  --spectre-low: #2f63a8;
+  --spectre-low-soft: #e3ecf8;
   --spectre-band-24: var(--spectre-primary);
   --spectre-band-5: #644cb0;
   --spectre-chrome: #ffffff;
@@ -70,6 +72,8 @@ html[data-theme="dark"] {
   --spectre-warning: #f3c679;
   --spectre-warning-soft: #3c3021;
   --spectre-info: #a6caff;
+  --spectre-low: #8fb8f5;
+  --spectre-low-soft: #122033;
   --spectre-band-24: var(--spectre-primary);
   --spectre-band-5: #baa9ff;
   --spectre-chrome: #000000;

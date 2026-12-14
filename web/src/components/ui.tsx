@@ -132,7 +132,7 @@ const SEVERITY_CLASS: Record<string, string> = {
   critical: "bg-high-soft text-critical",
   high: "bg-high-soft text-high",
   medium: "bg-warning-soft text-warning",
-  low: "bg-primary-soft text-primary",
+  low: "bg-low-soft text-low",
   info: "bg-field text-info",
 };
 

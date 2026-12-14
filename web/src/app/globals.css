@@ -40,6 +40,8 @@
   --color-warning: var(--spectre-warning);
   --color-warning-soft: var(--spectre-warning-soft);
   --color-info: var(--spectre-info);
+  --color-low: var(--spectre-low);
+  --color-low-soft: var(--spectre-low-soft);
   --color-band24: var(--spectre-band-24);
   --color-band5: var(--spectre-band-5);
 
@@ -60,7 +62,7 @@
   --color-sev-critical: var(--spectre-critical);
   --color-sev-high: var(--spectre-high);
   --color-sev-medium: var(--spectre-warning);
-  --color-sev-low: var(--spectre-primary);
+  --color-sev-low: var(--spectre-low);
   --color-sev-info: var(--spectre-info);
 
   --font-display: var(--spectre-font-display);
