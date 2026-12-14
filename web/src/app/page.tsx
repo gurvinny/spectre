@@ -343,7 +343,7 @@ function FramesTable({ ticker, visible, rowH, animate }: { ticker: Ticker; visib
   const rows = ticker.rows.slice(0, visible + 1);
   return (
     <div className="overflow-hidden" style={{ height: headH + visible * rowH }}>
-    <table className="w-full table-fixed border-collapse font-mono text-xs">
+    <table className="w-full table-fixed border-separate border-spacing-0 font-mono text-xs">
       <colgroup>
         <col className="w-[4.75rem]" />
         <col className="w-[4.25rem]" />
@@ -369,7 +369,7 @@ function FramesTable({ ticker, visible, rowH, animate }: { ticker: Ticker; visib
             <tr
               key={f.seq}
               style={{ height: rowH, ["--frame-tint" as string]: entryTint(f) }}
-              className={cn("border-t border-line", animate && "frame-in")}
+              className={cn("[&>td]:border-t [&>td]:border-line", animate && "frame-in")}
             >
               <td className="pl-2.5 pr-2 text-muted tabular-nums whitespace-nowrap">{fmtClock(f.ts)}</td>
               <td className={cn("px-2 whitespace-nowrap", five ? "text-band5" : "text-band24")}>{fmtBand(f.band) ?? "—"}</td>
