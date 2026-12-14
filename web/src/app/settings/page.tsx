@@ -58,7 +58,7 @@ export default function SettingsPage() {
   const dirtyIds = useMemo(() => dirtySections(data?.settings, draft), [data, draft]);
 
   if (!draft) {
-    return <p className="font-mono text-xs text-ink-mute">loading settings…</p>;
+    return <p className="text-sm text-muted">Loading settings…</p>;
   }
 
   const dirty = dirtyIds.size > 0;
@@ -66,6 +66,7 @@ export default function SettingsPage() {
 
   return (
     <Screen>
+      <div className="settings-wrap w-full max-w-[75rem] mx-auto flex flex-col gap-4 xl:gap-[var(--cc-gap)] xl:flex-1 xl:min-h-0">
       <div className="settings-bar flex items-center gap-3 shrink-0">
         <div className="min-w-0">
           <h1 className="font-display text-2xl md:text-title font-semibold tracking-[-0.01em] text-text leading-tight">Settings</h1>
@@ -76,16 +77,21 @@ export default function SettingsPage() {
         <button
           onClick={save}
           disabled={!dirty && !saved}
-          className="ml-auto flex items-center gap-1.5 font-mono text-xs px-3 py-2 rounded-sm border border-phosphor-dim text-phosphor bg-phosphor/10 hover:bg-phosphor/20 disabled:opacity-50"
+          className={cn(
+            "ml-auto shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-[var(--spectre-control-radius)] text-sm font-semibold transition-colors",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default",
+            dirty ? "bg-primary text-on-primary hover:brightness-110" : "border border-line text-muted",
+          )}
         >
-          {saved && !dirty ? <Check size={13} /> : <Save size={13} />} {saved && !dirty ? "SAVED" : dirty ? "SAVE CHANGES" : "NO CHANGES"}
+          {saved && !dirty ? <Check size={15} aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
+          {saved && !dirty ? "Saved" : dirty ? "Save changes" : "No changes"}
         </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-4 xl:gap-[var(--cc-gap)] xl:flex-1 xl:min-h-0">
         <SectionMenu current={current.id} dirty={dirtyIds} onOpen={open} />
         <div key={current.id} className="settings-pane min-w-0 xl:min-h-0 xl:overflow-y-auto">
-          <div className="max-w-3xl flex flex-col gap-4 xl:gap-[var(--cc-gap)]">
+          <div className="flex flex-col gap-4 xl:gap-[var(--cc-gap)]">
             {current.id === "detection" && (
               <Panel title="Detection thresholds" sub="When each rule fires. Counts are per BSSID within the window." bodyClassName="settings-body">
                 <Rows>
@@ -147,6 +153,7 @@ export default function SettingsPage() {
             {current.id === "about" && <About />}
           </div>
         </div>
+      </div>
       </div>
     </Screen>
   );
@@ -215,8 +222,8 @@ function About() {
   return (
     <Panel title="About SPECTRE" sub="Passive Wi-Fi threat sensor and console." bodyClassName="settings-body">
       <Rows>
-        <KV label="Console version"><span className="font-mono text-sm text-ink">v{pkg.version}</span></KV>
-        <KV label="Sensor version"><span className="font-mono text-sm text-ink">{data?.version ? `v${data.version}` : "—"}</span></KV>
+        <KV label="Console version"><span className="font-mono text-sm text-text">v{pkg.version}</span></KV>
+        <KV label="Sensor version"><span className="font-mono text-sm text-text">{data?.version ? `v${data.version}` : "—"}</span></KV>
         <KV label="Source code">
           <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-mono text-sm text-primary hover:underline">
             gurvinny/spectre <ExternalLink size={13} aria-hidden="true" />
@@ -227,7 +234,7 @@ function About() {
             @gurvinny <ExternalLink size={13} aria-hidden="true" />
           </a>
         </KV>
-        <KV label="License"><span className="font-mono text-sm text-ink">AGPL-3.0</span></KV>
+        <KV label="License"><span className="font-mono text-sm text-text">AGPL-3.0</span></KV>
       </Rows>
     </Panel>
   );
@@ -258,7 +265,7 @@ function Appearance() {
               onClick={() => setTheme(t.id)}
               className={cn(
                 "flex flex-col gap-2 p-2 rounded-[var(--spectre-control-radius)] border text-left transition-colors",
-                active ? "border-phosphor-dim bg-phosphor/10" : "border-scope-line hover:border-ink-mute",
+                active ? "border-primary bg-primary-soft" : "border-line hover:border-line-strong",
               )}
             >
               <span
@@ -270,9 +277,9 @@ function Appearance() {
                 <span className="h-1.5 w-3/4 rounded-full opacity-50" style={{ background: t.id === "light" ? "#1b2a33" : "#e6edf1" }} />
                 <span className="mt-auto h-1.5 w-1/3 rounded-full" style={{ background: "var(--spectre-primary)" }} />
               </span>
-              <span className="flex items-center gap-2 px-1 font-mono text-xs text-ink">
+              <span className="flex items-center gap-2 px-1 text-sm font-medium text-text">
                 {t.label}
-                {active && <Check size={13} className="ml-auto text-phosphor" />}
+                {active && <Check size={15} className="ml-auto text-primary" aria-hidden="true" />}
               </span>
             </button>
           );
@@ -284,21 +291,25 @@ function Appearance() {
 
 /* ── field controls: one compact row each, label left and control right ── */
 function Rows({ dim, children }: { dim?: boolean; children: React.ReactNode }) {
-  return <div className={`flex flex-col divide-y divide-scope-line/60 ${dim ? "opacity-55" : ""}`}>{children}</div>;
+  return (
+    <div className={cn("grid grid-cols-1 lg:grid-cols-2 lg:gap-x-10 [&>*]:border-t [&>*]:border-line", dim && "opacity-55")}>
+      {children}
+    </div>
+  );
 }
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="settings-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3" title={hint}>
       <span className="flex flex-col min-w-0">
-        <span className="text-sm text-ink xl:truncate">{label}</span>
-        {hint && <span className="settings-hint font-mono text-xs text-ink-mute xl:truncate">{hint}</span>}
+        <span className="text-sm text-text">{label}</span>
+        {hint && <span className="settings-hint text-xs text-muted leading-snug">{hint}</span>}
       </span>
       {children}
     </label>
   );
 }
 const inputCls =
-  "settings-input font-mono text-sm bg-scope-bg border border-scope-line rounded-sm px-2.5 text-ink focus:border-phosphor min-w-0";
+  "settings-input font-mono text-sm bg-field border border-line rounded-[var(--spectre-control-radius)] px-2.5 text-text outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 min-w-0";
 
 function Num({ label, hint, unit, k, v, set }: { label: string; hint?: string; unit?: string; k: string; v: number; set: (k: string, v: number) => void }) {
   return (
@@ -311,7 +322,7 @@ function Num({ label, hint, unit, k, v, set }: { label: string; hint?: string; u
           onChange={(e) => set(k, Number(e.target.value))}
           className={`${inputCls} w-[5.5rem] text-right tabular-nums`}
         />
-        <span className="w-5 font-mono text-xs text-ink-mute">{unit ?? ""}</span>
+        <span className="w-6 font-mono text-xs text-muted">{unit ?? ""}</span>
       </span>
     </Row>
   );
@@ -340,9 +351,18 @@ function Switch({ label, on, flip }: { label: string; on: boolean; flip: () => v
       aria-checked={on}
       aria-label={label}
       onClick={flip}
-      className={`settings-switch w-9 h-5 rounded-full border transition-colors shrink-0 ${on ? "bg-phosphor/20 border-phosphor-dim" : "bg-scope-bg border-scope-line"}`}
+      className={cn(
+        "settings-switch w-11 h-6 rounded-full transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        on ? "bg-primary" : "bg-line-strong",
+      )}
     >
-      <span className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${on ? "left-4 bg-phosphor" : "left-0.5 bg-ink-mute"}`} />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute top-0.5 size-5 rounded-full bg-surface shadow-sm transition-[left] duration-150",
+          on ? "left-[1.375rem]" : "left-0.5",
+        )}
+      />
     </button>
   );
 }
@@ -350,8 +370,8 @@ function Toggle({ label, hint, k, v, set }: { label: string; hint?: string; k: s
   return (
     <div className="settings-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3" title={hint}>
       <span className="flex flex-col min-w-0">
-        <span className="text-sm text-ink xl:truncate">{label}</span>
-        {hint && <span className="settings-hint font-mono text-xs text-ink-mute xl:truncate">{hint}</span>}
+        <span className="text-sm text-text">{label}</span>
+        {hint && <span className="settings-hint text-xs text-muted leading-snug">{hint}</span>}
       </span>
       <Switch label={label} on={v} flip={() => set(k, !v)} />
     </div>
@@ -389,23 +409,23 @@ function KnownNetworks() {
         <select value={band} onChange={(e) => setBand(e.target.value)} aria-label="Band" className={inputCls}>
           <option>2.4GHz</option><option>5GHz</option>
         </select>
-        <button onClick={add} disabled={!ssid} className="settings-input flex items-center justify-center gap-1 font-mono text-xs px-3 border border-phosphor-dim text-phosphor rounded-sm hover:bg-phosphor/10 disabled:opacity-40">
-          <Plus size={13} /> Add
+        <button onClick={add} disabled={!ssid} className="settings-input flex items-center justify-center gap-1.5 text-sm font-semibold px-3.5 rounded-[var(--spectre-control-radius)] bg-primary text-on-primary hover:brightness-110 disabled:opacity-40">
+          <Plus size={15} aria-hidden="true" /> Add
         </button>
       </div>
-      <div className="flex flex-col divide-y divide-scope-line/60 min-h-0 overflow-y-auto">
+      <div className="flex flex-col divide-y divide-line min-h-0 overflow-y-auto">
         {data?.known_networks.map((n) => (
-          <div key={n.id} className="flex items-center gap-3 py-2 font-mono text-xs min-w-0">
-            <span className="text-ink flex-1 truncate">{n.ssid}</span>
-            <span className="text-ink-dim truncate">{n.bssid ?? "any BSSID"}</span>
-            <span className="text-ink-mute">{n.band ?? "any"}</span>
-            <button onClick={() => remove(n.id)} aria-label={`Remove ${n.ssid}`} className="text-ink-mute hover:text-alert">
-              <Trash2 size={13} />
+          <div key={n.id} className="flex items-center gap-3 py-2.5 font-mono text-sm min-w-0">
+            <span className="text-text flex-1 truncate">{n.ssid}</span>
+            <span className="text-muted truncate">{n.bssid ?? "any BSSID"}</span>
+            <span className="text-muted">{n.band ?? "any"}</span>
+            <button onClick={() => remove(n.id)} aria-label={`Remove ${n.ssid}`} className="p-1 rounded-sm text-muted hover:text-high focus-visible:outline-2 focus-visible:outline-primary">
+              <Trash2 size={15} aria-hidden="true" />
             </button>
           </div>
         ))}
         {(data?.known_networks.length ?? 0) === 0 && (
-          <p className="font-mono text-xs text-ink-mute py-2">No trusted networks yet.</p>
+          <p className="text-sm text-muted py-3">No trusted networks yet. Trust an access point from Inventory, or add one above.</p>
         )}
       </div>
     </Panel>
@@ -425,7 +445,7 @@ function PasswordCard() {
       setMsg("Access key updated.");
       setCur(""); setNw("");
     } catch {
-      setMsg("Could not update — check current key.");
+      setMsg("Could not update. Check the current key.");
     }
   }
 
@@ -434,11 +454,11 @@ function PasswordCard() {
       <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-center">
         <input type="password" value={cur} onChange={(e) => setCur(e.target.value)} placeholder="Current key" aria-label="Current key" autoComplete="current-password" className={inputCls} />
         <input type="password" value={nw} onChange={(e) => setNw(e.target.value)} placeholder="New key" aria-label="New key" autoComplete="new-password" className={inputCls} />
-        <button onClick={change} disabled={!cur || nw.length < 12} className="settings-input col-span-2 sm:col-span-1 px-3 font-mono text-xs border border-scope-line text-ink rounded-sm hover:border-phosphor-dim disabled:opacity-40">
+        <button onClick={change} disabled={!cur || nw.length < 12} className="settings-input col-span-2 sm:col-span-1 px-3.5 text-sm font-semibold rounded-[var(--spectre-control-radius)] border border-line text-text hover:bg-field disabled:opacity-40">
           Update key
         </button>
       </div>
-      {msg && <p className="font-mono text-xs text-phosphor-dim mt-2">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-muted mt-2">{msg}</p>}
     </Panel>
   );
 }
