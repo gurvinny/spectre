@@ -1,0 +1,32 @@
+// Waterfall geometry: fixed 2.4 GHz columns, heard 5 GHz columns, log intensity, time labels.
+export const TARGET = "src/lib/waterfall.ts";
+export const TESTS = "src/lib/waterfall.test.ts";
+export const MUTATIONS = [
+  ["no-fixed-24", "  const cols: Column[] = CH_24.map((ch) => ({ ch, band: \"2.4\" as const }));", "  const cols: Column[] = [];",
+   "2.4 GHz channels 1-13 are always drawn, in order"],
+  ["ch14-always", "  if (heard.has(14)) cols.push({ ch: 14, band: \"2.4\" });", "  cols.push({ ch: 14, band: \"2.4\" });",
+   "channel 14 is drawn only when heard, inside the 2.4 GHz block"],
+  ["ch14-never", "  if (heard.has(14)) cols.push({ ch: 14, band: \"2.4\" });\n", "",
+   "channel 14 is drawn only when heard, inside the 2.4 GHz block"],
+  ["five-unsorted", ".filter((c) => c > 14).sort((a, b) => a - b))", ".filter((c) => c > 14))",
+   "5 GHz channels appear once heard, ascending, after 2.4 GHz"],
+  ["five-includes-24", ".filter((c) => c > 14).sort", ".filter((c) => c > 0).sort",
+   "5 GHz channels appear once heard, ascending, after 2.4 GHz"],
+  ["junk-kept", "if (Number.isInteger(ch) && ch > 0) heard.add(ch);", "heard.add(ch);",
+   "junk channel numbers are ignored"],
+  ["rows-round", "Math.floor(plotHeight / ROW_PX)", "Math.round(plotHeight / ROW_PX)",
+   "the row count follows the card height within limits"],
+  ["rows-uncapped", "Math.max(1, Math.min(MAX_ROWS, Math.floor(plotHeight / ROW_PX)))", "Math.max(1, Math.floor(plotHeight / ROW_PX))",
+   "the row count follows the card height within limits"],
+  ["rows-zero", "Math.max(1, Math.min(MAX_ROWS,", "Math.max(0, Math.min(MAX_ROWS,",
+   "the row count follows the card height within limits"],
+  ["zero-lit", "  if (!(n > 0)) return 0;", "  if (n < 0) return 0;", "no traffic is dark and any traffic is visible"],
+  ["no-floor", "  return MIN_LIT + (1 - MIN_LIT) * t;", "  return t;", "no traffic is dark and any traffic is visible"],
+  ["linear", "  const t = Math.log1p(n) / Math.log1p(top);", "  const t = n / top;",
+   "the busiest cell is full intensity and the scale is logarithmic"],
+  ["over-one", "  const top = Math.max(max, n, 1);", "  const top = Math.max(max, 1);",
+   "the busiest cell is full intensity and the scale is logarithmic"],
+  ["no-now", "[{ row: 0, label: \"now\" }]", "[]", "time labels start at now and step every 15 rows while they fit"],
+  ["ticks-past-end", "r < rows; r += every", "r <= rows; r += every", "time labels start at now and step every 15 rows while they fit"],
+  ["fixed-step", "Math.round(stepSec / SLICE_SEC)", "15", "time labels start at now and step every 15 rows while they fit"],
+];
