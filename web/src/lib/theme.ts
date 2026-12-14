@@ -4,6 +4,8 @@
  * (Phosphor, Amber, Ice, Nightvision were all dark) resolve to Dark.
  * Author: gurvinny
  */
+import { scriptJson } from "@/lib/escape";
+
 export type ThemeId = "light" | "dark";
 
 export interface ThemeMeta {
@@ -47,5 +49,4 @@ export function otherTheme(t: ThemeId): ThemeId {
  * resolveTheme() in lib/theme.ts (the unit suite runs both over the same cases)
  * and writes back a migrated legacy id so the next load needs no mapping.
  */
-export const themeBootstrap: string = `(function(){var d=document.documentElement;try{var t=localStorage.getItem('${THEME_KEY}');var ok=${JSON.stringify(THEMES.map((m) => m.id))};var old=${JSON.stringify(LEGACY_THEME_IDS)};var r;if(ok.indexOf(t)>=0){r=t;}else if(old.indexOf(t)>=0){r='dark';localStorage.setItem('${THEME_KEY}',r);}else{r=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'${DEFAULT_THEME}';}d.setAttribute('data-theme',r);}catch(e){d.setAttribute('data-theme','${DEFAULT_THEME}');}})();`;
-
+export const themeBootstrap: string = `(function(){var d=document.documentElement;var k=${scriptJson(THEME_KEY)};var def=${scriptJson(DEFAULT_THEME)};try{var t=localStorage.getItem(k);var ok=${scriptJson(THEMES.map((m) => m.id))};var old=${scriptJson(LEGACY_THEME_IDS)};var r;if(ok.indexOf(t)>=0){r=t;}else if(old.indexOf(t)>=0){r='dark';localStorage.setItem(k,r);}else{r=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':def;}d.setAttribute('data-theme',r);}catch(e){d.setAttribute('data-theme',def);}})();`;
