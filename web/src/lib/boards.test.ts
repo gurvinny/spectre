@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ackText, boardLink, buildSetCommand, fmtFrac, fmtPct, fmtRate, levelColor, linkStat, linkText,
-  liveness, loadLevel, lossLevel, malformedLevel, parseChannels, pushSample, rxRates, RATE_SAMPLES,
+  ackText, boardLink, buildSetCommand, fmtFrac, fmtPct, fmtRate, levelColor,
+  liveness, loadLevel, lossLevel, malformedLevel, parseChannels, rxRates,
   bandInName, chartStats, firmwareHead, historyRates, historySpanS, notCapturing, radioLine, resetNote,
   RESTART_FLAG_MS, sectionLevels, smoothPath, worstLevel,
 } from "@/lib/boards";
@@ -130,30 +130,6 @@ test("telemetry names the link first, then the boot line, else it is a UART", ()
   assert.equal(boardLink({ health: health(), firmware: null }), "uart");
 });
 
-test("a USB board shows throughput and refused lines, never a UART load", () => {
-  const s = linkStat({
-    health: health({ link: "usb", usb_bps: 6400, drop_usb: 860, uart_load: 0.95, queue_fill: 0.035 }),
-    firmware: fwOf({ link: "usb" }),
-  });
-  assert.deepEqual(s, {
-    label: "USB link", value: "6.4 KB/s", level: "none",
-    sub: "queue peak 4% · 860 refused since boot",
-  });
-  assert.equal(linkStat({ health: health({ link: "usb" }), firmware: null }).sub, undefined);
-  assert.equal(linkStat({ health: health({ link: "usb", drop_usb: 0 }), firmware: null }).sub,
-    "0 refused since boot");
-  assert.equal(linkStat({ health: health({ link: "usb", queue_fill: 0.5 }), firmware: null }).sub,
-    "queue peak 50%");
-});
-
-test("a UART board shows its load against the line rate", () => {
-  assert.deepEqual(linkStat({ health: health({ uart_load: 0.92, queue_fill: 0.86 }), firmware: fwOf() }), {
-    label: "UART load", value: "92%", level: "crit", sub: "queue peak 86%",
-  });
-  assert.deepEqual(linkStat({ health: health({ uart_load: 0.1 }), firmware: fwOf() }),
-    { label: "UART load", value: "10%", level: "ok", sub: undefined });
-});
-
 test("rates read in bytes or kilobytes per second", () => {
   assert.equal(fmtRate(null), "—");
   assert.equal(fmtRate(undefined), "—");
@@ -162,36 +138,6 @@ test("rates read in bytes or kilobytes per second", () => {
   assert.equal(fmtRate(999.4), "999 B/s");
   assert.equal(fmtRate(1000), "1.0 KB/s");
   assert.equal(fmtRate(87_600), "87.6 KB/s");
-});
-
-test("the firmware cell names native USB instead of a baud it does not use", () => {
-  assert.equal(linkText({ health: health({ link: "usb" }), firmware: fwOf() }), "native USB");
-  assert.equal(linkText({ health: health(), firmware: fwOf() }), "921600 baud");
-  assert.equal(linkText({ health: health(), firmware: fwOf({ baud: null }) }), "baud ?");
-  assert.equal(linkText({ health: health(), firmware: null }), "baud ?");
-});
-
-test("a counter reading is kept only when the counter moved forward in time", () => {
-  const a = pushSample([], { t: 10, rx: 100 });
-  assert.deepEqual(a, [{ t: 10, rx: 100 }]);
-  assert.equal(pushSample(a, { t: 15, rx: 100 }), a);
-  assert.equal(pushSample(a, { t: 10, rx: 200 }), a);
-  assert.equal(pushSample(a, { t: 5, rx: 200 }), a);
-  assert.deepEqual(pushSample(a, { t: 15, rx: 150 }), [{ t: 10, rx: 100 }, { t: 15, rx: 150 }]);
-});
-
-test("a counter that goes down restarts the series", () => {
-  const a = [{ t: 10, rx: 100 }, { t: 15, rx: 150 }];
-  assert.deepEqual(pushSample(a, { t: 20, rx: 30 }), [{ t: 20, rx: 30 }]);
-});
-
-test("the series keeps the newest readings up to the cap", () => {
-  let s: { t: number; rx: number }[] = [];
-  for (let i = 1; i <= RATE_SAMPLES + 5; i++) s = pushSample(s, { t: i, rx: i * 10 });
-  assert.equal(s.length, RATE_SAMPLES);
-  assert.equal(s[s.length - 1].t, RATE_SAMPLES + 5);
-  assert.equal(s[0].t, 6);
-  assert.equal(pushSample([{ t: 1, rx: 1 }, { t: 2, rx: 2 }], { t: 3, rx: 3 }, 2)[0].t, 2);
 });
 
 test("rates are frames per second between readings", () => {

@@ -68,31 +68,6 @@ export function boardLink(board: Pick<Board, "health" | "firmware">): "usb" | "u
   return (board.health.link ?? board.firmware?.link) === "usb" ? "usb" : "uart";
 }
 
-export type LinkStat = { label: string; value: string; level: Level; sub?: string };
-
-/** The link cell: UART load against the line rate, or USB throughput and refused lines. */
-export function linkStat(board: Pick<Board, "health" | "firmware">): LinkStat {
-  const h = board.health;
-  const peak = h.queue_fill != null ? `queue peak ${fmtFrac(h.queue_fill)}` : undefined;
-  if (boardLink(board) === "usb") {
-    // USB has no line rate to fill; drop_usb counts since boot, so a few from before
-    // the host opened the port stay on it and are shown, not alarmed on.
-    const refused = h.drop_usb != null ? `${h.drop_usb} refused since boot` : undefined;
-    return {
-      label: "USB link", value: fmtRate(h.usb_bps), level: "none",
-      sub: [peak, refused].filter(Boolean).join(" · ") || undefined,
-    };
-  }
-  return { label: "UART load", value: fmtFrac(h.uart_load), level: loadLevel(h.uart_load), sub: peak };
-}
-
-/** Firmware cell detail: the link and, on a UART, its baud. */
-export function linkText(board: Pick<Board, "health" | "firmware">): string {
-  if (boardLink(board) === "usb") return "native USB";
-  const baud = board.firmware?.baud;
-  return baud ? `${baud} baud` : "baud ?";
-}
-
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** "1, 6, 11" -> [1, 6, 11]; blank means "leave the list alone". */
@@ -145,22 +120,6 @@ export function ackText(ack: BoardAck | null | undefined): string {
   if (!ack) return "no reply yet";
   if (ack.ok === true) return `${ack.cmd ?? "command"} ok`;
   return `${ack.cmd ?? "command"} refused: ${ack.err ?? "unknown error"}`;
-}
-
-/** Readings kept per board for the rate sparkline. */
-export const RATE_SAMPLES = 60;
-
-/**
- * Adds a counter reading. Only a changed counter is kept (telemetry arrives
- * slower than the page polls); a counter that went down means the board
- * restarted, so the series starts again from that reading.
- */
-export function pushSample(prev: RxSample[], s: RxSample, max = RATE_SAMPLES): RxSample[] {
-  const last = prev[prev.length - 1];
-  if (last && (s.t <= last.t || s.rx === last.rx)) return prev;
-  if (last && s.rx < last.rx) return [s];
-  const next = [...prev, s];
-  return next.length > max ? next.slice(next.length - max) : next;
 }
 
 /** Frames per second between consecutive readings. */
