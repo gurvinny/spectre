@@ -30,6 +30,7 @@ _PLAN_KEYS = ("channels", "dwell_ms", "pin", "filter", "dedup", "ap_info_s")
 # uptime) by more than this was missed: the board restarted while nothing read
 # the port. Covers serial latency and the host clock's jitter.
 BOOT_SLACK_S = 5.0
+RX_HISTORY = 60             # telemetry readings per board on /api/boards: 10 minutes
 _COUNTER_KEYS = ("rx_total", "emitted", "drop_queue", "drop_short", "drop_dedup",
                  "drop_overflow")
 

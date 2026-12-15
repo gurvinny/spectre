@@ -198,6 +198,13 @@ _FRAME_V2_COLUMNS = (
 _INSERT_FRAME = (f"INSERT INTO frames({','.join(FRAME_COLUMNS)}) "
                  f"VALUES({','.join('?' * len(FRAME_COLUMNS))})")
 
+# A board's newest rx_total readings of one kind, newest first. Walks the
+# (sensor_id, kind) index backwards, so it never sorts a board's whole retention window.
+_RX_HISTORY_SQL = (
+    "SELECT received_at, json_extract(payload,'$.rx_total') AS rx FROM board_events"
+    " WHERE sensor_id=? AND kind=?"
+    " AND json_type(payload,'$.rx_total') IN ('integer','real')"
+    " ORDER BY id DESC LIMIT ?")
 _AP_INFO_BOOLS = ("wpa1", "ht", "vht", "he", "eht", "wps")
 
 
@@ -497,6 +504,21 @@ class Store:
         return [{"received_at": r["received_at"], "sensor_id": r["sensor_id"],
                  "band": r["band"], "kind": r["kind"],
                  "payload": json.loads(r["payload"] or "{}")} for r in rows]
+
+    def rx_history(self, sensor_id: str, limit: int = 60) -> list[dict]:
+        """A board's newest *limit* ``rx_total`` readings, oldest first.
+
+        Telemetry rows only (one every 10 s); a board with none falls back to its
+        sweep rows. Mixing the two kinds makes fake spikes: the firmware writes them
+        back to back with slightly different counters. ``json_type`` refuses
+        ``true``, which ``json_extract`` would turn into 1.
+        """
+        db = self._read()
+        rows = db.execute(_RX_HISTORY_SQL, (sensor_id, "telemetry", limit)).fetchall()
+        if not rows:
+            rows = db.execute(_RX_HISTORY_SQL,
+                              (sensor_id, "channel_sweep_complete", limit)).fetchall()
+        return [{"t": r["received_at"], "rx": r["rx"]} for r in reversed(rows)]
 
     def find_cmd_ack(self, sensor_id: str, cmd_id: str, since: float) -> Optional[dict]:
         """The newest ``cmd_ack`` from *sensor_id* echoing *cmd_id*, at or after *since*."""

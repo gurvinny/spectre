@@ -287,6 +287,56 @@ class TestStoreQueries(unittest.TestCase):
         self.assertIsNone(self.store.find_cmd_ack("a", "c2", 0.0))
         self.assertIsNone(self.store.find_cmd_ack("a", "nope", 0.0))
 
+    def test_rx_history_merges_kinds_oldest_first_and_caps(self):
+        # Telemetry rows are inserted newest-first by id order shuffled across kinds, so
+        # the result's order has to come from the query, not from insert order alone.
+        for ts, rx in ((1.0, 10), (3.0, 30), (5.0, 50), (7.0, 70)):
+            self.store.insert_board_event(row("telemetry", {"rx_total": rx}, ts, sensor="a"))
+            self.store.insert_board_event(
+                row("channel_sweep_complete", {"rx_total": rx + 1}, ts + 1.0, sensor="a"))
+        self.store.insert_board_event(row("boot", {"rx_total": 999}, 8.0, sensor="a"))
+        self.assertEqual(self.store.rx_history("a"),
+                         [{"t": 1.0, "rx": 10}, {"t": 3.0, "rx": 30},
+                          {"t": 5.0, "rx": 50}, {"t": 7.0, "rx": 70}])
+        self.assertEqual(self.store.rx_history("a", limit=2),
+                         [{"t": 5.0, "rx": 50}, {"t": 7.0, "rx": 70}])
+
+    def test_rx_history_default_cap_is_sixty(self):
+        self.assertEqual(boards.RX_HISTORY, 60)
+        for i in range(65):
+            self.store.insert_board_event(row("telemetry", {"rx_total": i}, float(i), sensor="a"))
+        got = self.store.rx_history("a")
+        self.assertEqual(len(got), 60)
+        self.assertEqual((got[0]["rx"], got[-1]["rx"]), (5, 64))
+
+    def test_rx_history_skips_non_numbers_and_other_boards(self):
+        for ts, payload in ((1.0, {"rx_total": "12"}), (2.0, {"rx_total": True}),
+                            (3.0, {"rx_total": None}), (4.0, {}), (5.0, {"rx_total": 5}),
+                            (6.0, {"rx_total": 7.5})):
+            self.store.insert_board_event(row("telemetry", payload, ts, sensor="a"))
+        self.store.insert_board_event(row("telemetry", {"rx_total": 99}, 9.0, sensor="b"))
+        self.assertEqual(self.store.rx_history("a"),
+                         [{"t": 5.0, "rx": 5}, {"t": 6.0, "rx": 7.5}])
+        self.assertEqual(self.store.rx_history("zzz"), [])
+
+    def test_rx_history_falls_back_to_sweeps_without_telemetry(self):
+        # A telemetry row without rx_total (v1 shape) does not count as telemetry history.
+        self.store.insert_board_event(
+            row("channel_sweep_complete", {"rx_total": 10}, 1.0, sensor="c"))
+        self.store.insert_board_event(
+            row("channel_sweep_complete", {"rx_total": 20}, 2.0, sensor="c"))
+        self.store.insert_board_event(row("telemetry", {"uptime_ms": 5}, 3.0, sensor="c"))
+        self.assertEqual(self.store.rx_history("c"),
+                         [{"t": 1.0, "rx": 10}, {"t": 2.0, "rx": 20}])
+
+    def test_rx_history_uses_the_board_kind_index(self):
+        from spectre import store as store_mod
+        plan = self.store._read().execute(
+            "EXPLAIN QUERY PLAN " + store_mod._RX_HISTORY_SQL, ("a", "telemetry", 60)).fetchall()
+        detail = " ".join(str(r[-1]) for r in plan)
+        self.assertIn("idx_board_events_sensor_kind", detail)
+        self.assertNotIn("USE TEMP B-TREE", detail)
+
 
 class FakeBoard:
     """Records commands; optionally answers each with a cmd_ack row."""
