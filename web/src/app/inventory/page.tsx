@@ -170,7 +170,7 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
         <Pill color="var(--color-phosphor)">{known} trusted</Pill>
         <SearchBox value={q} onChange={setQ} placeholder="filter bssid / ssid" />
       </div>
-      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
+      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 md:p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No access points in this scope.</Empty>
         ) : (
@@ -301,7 +301,7 @@ function DeviceTable({
         {mutedSet.size > 0 && <Pill color="var(--color-ink-mute)">{mutedSet.size} muted</Pill>}
         <SearchBox value={q} onChange={setQ} placeholder="filter mac / ssid" />
       </div>
-      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
+      <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 md:p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
           <Empty>No client devices in this scope.</Empty>
         ) : (

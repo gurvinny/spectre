@@ -296,7 +296,9 @@
   color: var(--spectre-text-muted);
   font-size: 0.75rem;
   padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid var(--spectre-border);
+  /* The rule is a shadow, not a border: with border-collapse a sticky cell's
+     border stays behind in the table and rows show through the gap. */
+  box-shadow: inset 0 -1px 0 var(--spectre-border);
   position: sticky;
   top: 0;
   background: var(--spectre-surface);
