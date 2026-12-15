@@ -344,10 +344,30 @@ class TestStoreQueries(unittest.TestCase):
         self.assertEqual(self.store.rx_history("c"),
                          [{"t": 1.0, "rx": 10}, {"t": 2.0, "rx": 20}])
 
+    def test_rx_history_stops_walking_a_v1_boards_sweeps(self):
+        # v1 sweeps carry no rx_total. The query must stop after a bounded walk instead of
+        # parsing every sweep in retention on each 5 s poll.
+        with self.store._lock:
+            self.store._db.executemany(
+                "INSERT INTO board_events(received_at,sensor_id,band,kind,payload) VALUES(?,?,?,?,?)",
+                [(float(i), "v1", "5GHz", "channel_sweep_complete", '{"total_pkts": 5}')
+                 for i in range(20000)])
+            self.store._db.commit()
+        steps = []
+        db = self.store._read()
+        db.set_progress_handler(lambda: steps.append(1), 100)
+        try:
+            self.assertEqual(self.store.rx_history("v1"), [])
+        finally:
+            db.set_progress_handler(None, 0)
+        # A full walk of 20000 rows costs over 1500 handler ticks; a walk of 4 * 60 rows
+        # costs a few dozen.
+        self.assertLess(len(steps), 300)
+
     def test_rx_history_uses_the_board_kind_index(self):
         from spectre import store as store_mod
         plan = self.store._read().execute(
-            "EXPLAIN QUERY PLAN " + store_mod._RX_HISTORY_SQL, ("a", "telemetry", 60)).fetchall()
+            "EXPLAIN QUERY PLAN " + store_mod._RX_HISTORY_SQL, ("a", "telemetry", 240, 60)).fetchall()
         detail = " ".join(str(r[-1]) for r in plan)
         self.assertIn("idx_board_events_sensor_kind", detail)
         self.assertNotIn("USE TEMP B-TREE", detail)

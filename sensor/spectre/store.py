@@ -199,11 +199,15 @@ _INSERT_FRAME = (f"INSERT INTO frames({','.join(FRAME_COLUMNS)}) "
                  f"VALUES({','.join('?' * len(FRAME_COLUMNS))})")
 
 # A board's newest rx_total readings of one kind, newest first. Walks the
-# (sensor_id, kind) index backwards, so it never sorts a board's whole retention window.
+# (sensor_id, kind) index backwards, so it never sorts a board's whole retention window,
+# and stops after RX_WALK_FACTOR rows per reading wanted: a v1 board's rows carry no
+# rx_total, and filtering without that bound would parse all of them on every poll.
+RX_WALK_FACTOR = 4
 _RX_HISTORY_SQL = (
-    "SELECT received_at, json_extract(payload,'$.rx_total') AS rx FROM board_events"
-    " WHERE sensor_id=? AND kind=?"
-    " AND json_type(payload,'$.rx_total') IN ('integer','real')"
+    "SELECT received_at, json_extract(payload,'$.rx_total') AS rx FROM ("
+    "SELECT id, received_at, payload FROM board_events"
+    " WHERE sensor_id=? AND kind=? ORDER BY id DESC LIMIT ?)"
+    " WHERE json_type(payload,'$.rx_total') IN ('integer','real')"
     " ORDER BY id DESC LIMIT ?")
 _AP_INFO_BOOLS = ("wpa1", "ht", "vht", "he", "eht", "wps")
 
@@ -514,10 +518,11 @@ class Store:
         ``true``, which ``json_extract`` would turn into 1.
         """
         db = self._read()
-        rows = db.execute(_RX_HISTORY_SQL, (sensor_id, "telemetry", limit)).fetchall()
+        walk = limit * RX_WALK_FACTOR
+        rows = db.execute(_RX_HISTORY_SQL, (sensor_id, "telemetry", walk, limit)).fetchall()
         if not rows:
             rows = db.execute(_RX_HISTORY_SQL,
-                              (sensor_id, "channel_sweep_complete", limit)).fetchall()
+                              (sensor_id, "channel_sweep_complete", walk, limit)).fetchall()
         return [{"t": r["received_at"], "rx": r["rx"]} for r in reversed(rows)]
 
     def find_cmd_ack(self, sensor_id: str, cmd_id: str, since: float) -> Optional[dict]:
