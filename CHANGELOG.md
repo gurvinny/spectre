@@ -6,6 +6,10 @@ release names the firmware it ships.
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] - 2026-12-14
+
+Sensor and console `1.0.0-beta.2`, firmware `2.1.0` (unchanged).
+
 ### Console
 - New Light and Dark themes replace the four dark skins. A skin saved by a beta build loads as Dark.
   Dark keeps a pure black canvas for OLED screens.
@@ -16,20 +20,28 @@ release names the firmware it ships.
 - New typefaces: Geist for the interface and titles, Geist Mono for data.
 - One-screen layout on every view from 1280x720 up, a channel-based threat radar on the Command Center,
   and a Settings menu with an About section.
+- Rebuilt spectrogram waterfall over the full channel grid, per-board rate sparklines, a live frame
+  ticker, and card lists on phones.
+- Inventory shows each row's trust control on hover or keyboard focus, and groups its counts.
+- Border colour utilities now apply.
+- Closing search or the menu returns focus to the control that opened it.
+- The starfield background is gone.
 
 ### Sensor
 - `/health` and `/api/status` no longer report the version; the new `GET /api/version` does, behind login.
 - `GET /api/threats/{id}` returns one threat, and the live feed carries threat ids.
-- Border colour utilities now apply.
-- Closing search or the menu returns focus to the control that opened it.
-- The starfield background is gone.
 
 ### Fixed
 - Wazuh decoder in `docs/wazuh-integration.md` now matches on a real manager. It keyed on
   `program_name`, which the Wazuh pre-decoder never extracts from an RFC 5424 line, so no event decoded.
   The parent decoder now matches the 5424 header itself (tested with `wazuh-logtest` on 4.14.8), and the
   doc warns that a literal `<` in a pattern stops the manager. `test_wazuh_docs.py` now models that
-  pre-decoder behaviour and fails on the old decoder (#172).
+  pre-decoder behaviour and fails on the old decoder (#172). Verified end to end on a Wazuh 4.14.8 manager:
+  a threat from a live sensor raised its deauth-flood rule in `alerts.json`.
+
+### Security
+- Threat tooltips escape their HTML, and the console serves a Content Security Policy and hardening headers.
+- The theme bootstrap script escapes the JSON embedded in it (CodeQL `js/bad-code-sanitization`, #191).
 
 ## [1.0.0-beta.1] - 2026-11-18
 
