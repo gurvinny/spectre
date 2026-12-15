@@ -110,11 +110,16 @@ export function recentActivity(i: {
   return rows.sort((a, b) => b.ts - a.ts || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/** GET /api/devices returns at most this many (most recently seen first). */
+export const DEVICE_FETCH_LIMIT = 500;
+
 export interface AirspaceStatus {
   last: Threat | null;
   quietFor: string;
   newDevices1h: number;
   newAps1h: number;
+  /** The device list hit the fetch limit, so counts from it are a floor. */
+  devicesCapped: boolean;
 }
 
 /** The all-clear card: newest detection, how long it has been quiet, and what is new this hour. */
@@ -132,5 +137,6 @@ export function airspaceStatus(i: {
     quietFor: last ? timeAgo(last.ts, i.now) : "no detections yet",
     newDevices1h: i.devices.filter((d) => d.first_seen >= hourAgo).length,
     newAps1h: i.aps.filter((a) => a.first_seen >= hourAgo).length,
+    devicesCapped: i.devices.length >= DEVICE_FETCH_LIMIT,
   };
 }

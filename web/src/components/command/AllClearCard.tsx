@@ -14,7 +14,7 @@ export function AllClearCard({ status, knownAps, className }: { status: Airspace
   const rows: [string, string][] = [
     ["Last detection", last ? [detectionId(last.id), last.title].filter(Boolean).join(" ") : "none"],
     ["Quiet for", status.quietFor],
-    ["New devices (1 h)", String(status.newDevices1h)],
+    ["New devices (1 h)", `${status.newDevices1h}${status.devicesCapped ? "+" : ""}`],
     ["New APs (1 h)", String(status.newAps1h)],
     ["Trusted APs", String(knownAps)],
   ];

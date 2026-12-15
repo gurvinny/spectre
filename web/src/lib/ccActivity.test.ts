@@ -1,7 +1,7 @@
 /** Command Center when nothing is detected: layout mode, recent activity rows, all-clear status. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ACTIVITY_LOOKBACK_S, airspaceStatus, ccMode, recentActivity } from "@/lib/ccActivity";
+import { ACTIVITY_LOOKBACK_S, DEVICE_FETCH_LIMIT, airspaceStatus, ccMode, recentActivity } from "@/lib/ccActivity";
 import type { AccessPoint, Device, Threat } from "@/lib/types";
 
 const t = (ts: number, over: Partial<Threat> = {}): Threat => ({
@@ -101,4 +101,11 @@ test("airspaceStatus counts the last hour", () => {
   });
   assert.equal(s.newAps1h, 1);
   assert.equal(s.newDevices1h, 2);
+});
+
+test("airspaceStatus flags a device list cut at the fetch limit", () => {
+  assert.equal(DEVICE_FETCH_LIMIT, 500);
+  const many = Array.from({ length: DEVICE_FETCH_LIMIT }, (_, k) => dev(`M${k}`, NOW - 10));
+  assert.equal(airspaceStatus({ ...none, devices: many, now: NOW }).devicesCapped, true);
+  assert.equal(airspaceStatus({ ...none, devices: many.slice(1), now: NOW }).devicesCapped, false);
 });

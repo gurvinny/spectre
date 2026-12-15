@@ -36,4 +36,8 @@ export const MUTATIONS = [
    "airspaceStatus counts the last hour"],
   ["status-aps-hour-exclusive", "a.first_seen >= hourAgo", "a.first_seen > hourAgo",
    "airspaceStatus counts the last hour"],
+  ["capped-off-by-one", "i.devices.length >= DEVICE_FETCH_LIMIT", "i.devices.length > DEVICE_FETCH_LIMIT",
+   "airspaceStatus flags a device list cut at the fetch limit"],
+  ["capped-never", "devicesCapped: i.devices.length >= DEVICE_FETCH_LIMIT,", "devicesCapped: false,",
+   "airspaceStatus flags a device list cut at the fetch limit"],
 ];

@@ -44,12 +44,13 @@ async function holdThreats(page: Page) {
   });
   return {
     release: () => { held = false; },
-    inject: (title: string) => {
-      const threat = {
-        id: 9999, ts: Date.now() / 1000, rule: "deauth_flood", severity: "high", rank: 2, title,
+    inject: (title: string, n = 1) => {
+      const threats = Array.from({ length: n }, (_, k) => ({
+        id: 9000 + k, ts: Date.now() / 1000 - k, rule: "deauth_flood", severity: "high", rank: 2,
+        title: k ? `${title} ${k + 1}` : title,
         band: "2.4GHz", bssid: null, ssid: null, src: null, detail: {},
-      };
-      toPage?.(JSON.stringify({ type: "batch", frames: [], threats: [threat], fps: 0 }));
+      }));
+      toPage?.(JSON.stringify({ type: "batch", frames: [], threats, fps: 0 }));
     },
   };
 }
@@ -83,11 +84,15 @@ test("clear state shows activity and the all-clear card", async ({ page }) => {
   await expect(threatsPerHour(page)).toHaveText("5");
   await expect(threatsPerHour(page)).not.toHaveClass(/text-high/);
 
-  // Nothing clips at the smallest desktop: the card ends inside the viewport.
+  // Nothing clips at the smallest desktop: the card ends inside the viewport,
+  // its content fits its box, and its action has moved into the head.
   const card = page.locator("section[aria-labelledby='cc-airspace']");
   const box = await card.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y + box!.height).toBeLessThanOrEqual(720);
+  const fits = await card.evaluate((el) => el.scrollHeight <= el.clientHeight);
+  expect(fits, "all-clear card content overflows its box").toBe(true);
+  await expect(card.getByRole("link", { name: "New devices" })).toBeVisible();
   expect(faults.pageErrors, "uncaught exceptions").toEqual([]);
   expect(faults.consoleErrors.filter(isMeaningfulError), "console errors").toEqual([]);
 });
@@ -104,6 +109,19 @@ test("queue returns when a threat arrives", async ({ page }) => {
   await expect(page.locator("#cc-queue")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("#cc-airspace")).toHaveCount(0);
   await expect(page.locator("section[aria-labelledby='cc-selected']")).toContainText("E2E injected detection");
+});
+
+test("queue fills its rows after starting clear", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const hold = await holdThreats(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#cc-airspace")).toBeVisible();
+
+  hold.inject("E2E burst", 6);
+  await expect(page.locator("#cc-queue")).toBeVisible({ timeout: 15_000 });
+  // The queue measures its own panel once it mounts, so more than one row shows.
+  const rows = page.locator("section[aria-labelledby='cc-queue'] tbody tr");
+  await expect.poll(() => rows.count(), { timeout: 5_000 }).toBeGreaterThanOrEqual(3);
 });
 
 test("severity filter does not hide the queue", async ({ page }) => {

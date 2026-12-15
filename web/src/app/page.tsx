@@ -396,6 +396,36 @@ function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: num
 }
 
 /** Fills its flex parent and reports how many fixed-height rows fit under a header. */
+/**
+ * The queue's rows. Its own component so it measures its panel when it mounts:
+ * the queue is not rendered while the window is clear, and a size hook in the
+ * page would have missed the element that appears later.
+ */
+function QueueRows({
+  queue, selected, onSelect, rowH, desktop, tablet,
+}: {
+  queue: Threat[];
+  selected: string | null;
+  onSelect: (k: string) => void;
+  rowH: number;
+  desktop: boolean;
+  tablet: boolean;
+}) {
+  const [ref, fit] = useFit(rowH, 28, desktop, tablet ? 6 : 3);
+  const rows = queue.slice(0, Math.max(1, fit));
+  return (
+    <div ref={ref} className="xl:flex-1 xl:min-h-0 overflow-hidden">
+      {!queue.length ? (
+        <p className="text-sm text-muted py-6">No detections match this severity.</p>
+      ) : desktop || tablet ? (
+        <QueueTable rows={rows} selected={selected} onSelect={onSelect} rowH={desktop ? rowH : 44} />
+      ) : (
+        <QueueList rows={rows} selected={selected} onSelect={onSelect} />
+      )}
+    </div>
+  );
+}
+
 export default function CommandCenterPage() {
   const { overview, threats, frames } = useLive();
   const desktop = useMedia("(min-width: 1280px)");
@@ -439,11 +469,9 @@ export default function CommandCenterPage() {
   // Row heights scale with the viewport so the screen fits at every desktop size.
   const queueRowH = Math.round(clamp(30, vh * 0.046, 52));
   const frameRowH = Math.round(clamp(22, vh * 0.03, 34));
-  const [queueRef, queueFit] = useFit(queueRowH, 28, desktop, tablet ? 6 : 3);
   const [framesRef, framesFit, framesRowH] = useFit(frameRowH, 26, desktop, tablet ? 8 : 4);
   const motion = !useMedia("(prefers-reduced-motion: reduce)");
   const ticker = useFrameTicker(frames, framesFit + 1, motion);
-  const queueRows = queue.slice(0, Math.max(1, queueFit));
 
   // Nothing in the window at all (severity aside): row A shows recent activity.
   const since = now - Number(windowSec);
@@ -536,15 +564,14 @@ export default function CommandCenterPage() {
         }
         className="cc-swap xl:col-span-8"
       >
-        <div ref={queueRef} className="xl:flex-1 xl:min-h-0 overflow-hidden">
-          {!queue.length ? (
-            <p className="text-sm text-muted py-6">No detections match this severity.</p>
-          ) : desktop || tablet ? (
-            <QueueTable rows={queueRows} selected={selectedKey} onSelect={setChosen} rowH={desktop ? queueRowH : 44} />
-          ) : (
-            <QueueList rows={queueRows} selected={selectedKey} onSelect={setChosen} />
-          )}
-        </div>
+        <QueueRows
+          queue={queue}
+          selected={selectedKey}
+          onSelect={setChosen}
+          rowH={queueRowH}
+          desktop={desktop}
+          tablet={tablet}
+        />
         <div className="pt-3 xl:hidden">
           <Link
             href="/threats"
