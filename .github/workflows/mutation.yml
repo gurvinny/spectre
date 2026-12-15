@@ -2,9 +2,12 @@ name: Mutation
 
 # Report-only for now: proves the unit tests can fail by breaking the code on
 # purpose and checking the claiming test goes red. Not a required check yet.
+# Runs on push to main as well so the README badge (branch=main) has a status.
 
 on:
   pull_request:
+    branches: [ main ]
+  push:
     branches: [ main ]
   workflow_dispatch:
 
