@@ -63,5 +63,9 @@ MUTATIONS = [
      "        walk = limit * RX_WALK_FACTOR\n",
      "        walk = -1\n",
      "test_rx_history_stops_walking_a_v1_boards_sweeps"),
+    ("rx-history-walk-sorted-by-time",
+     "    \" WHERE sensor_id=? AND kind=? ORDER BY id DESC LIMIT ?)\"\n",
+     "    \" WHERE sensor_id=? AND kind=? ORDER BY received_at DESC LIMIT ?)\"\n",
+     "test_rx_history_uses_the_board_kind_index"),
 ]
 SURVIVORS = {}

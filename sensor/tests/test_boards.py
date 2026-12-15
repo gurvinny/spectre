@@ -368,9 +368,16 @@ class TestStoreQueries(unittest.TestCase):
         from spectre import store as store_mod
         plan = self.store._read().execute(
             "EXPLAIN QUERY PLAN " + store_mod._RX_HISTORY_SQL, ("a", "telemetry", 240, 60)).fetchall()
-        detail = " ".join(str(r[-1]) for r in plan)
-        self.assertIn("idx_board_events_sensor_kind", detail)
-        self.assertNotIn("USE TEMP B-TREE", detail)
+        # The walk over board_events (the subquery) must ride the index with no sort of its
+        # own. Some SQLite builds then sort the outer result; that sort is bounded by the
+        # walk's LIMIT, so it is allowed.
+        rows = [(r[0], r[1], str(r[-1])) for r in plan]
+        walk_ids = {i for i, _, d in rows if d.startswith("CO-ROUTINE")}
+        walk = [d for i, parent, d in rows if parent in walk_ids]
+        self.assertEqual(len(walk_ids), 1, rows)
+        self.assertTrue(any("SEARCH board_events USING INDEX idx_board_events_sensor_kind" in d
+                            for d in walk), rows)
+        self.assertFalse(any("TEMP B-TREE" in d for d in walk), rows)
 
 
 class FakeBoard:
