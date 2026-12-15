@@ -25,5 +25,9 @@ export const MUTATIONS = [
    "fmtUptime picks the two most significant units"],
   ["compact-wrong-precision", "return `${(n / 1_000_000).toFixed(2)}M`;",
    "return `${(n / 1_000_000).toFixed(1)}M`;", "compact abbreviates thousands and millions"],
+  ["timeago-ignores-now", "const s = Math.max(0, now - epoch);", "const s = Math.max(0, Date.now() / 1000 - epoch);",
+   "timeAgo measures from the given now"],
+  ["timeago-negative", "const s = Math.max(0, now - epoch);", "const s = now - epoch;",
+   "timeAgo measures from the given now"],
 ];
 export const SURVIVORS = {};

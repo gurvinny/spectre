@@ -46,8 +46,8 @@ export function frameColor(type: string): string {
   return FRAME_COLORS[type] ?? "var(--color-ink-mute)";
 }
 
-export function timeAgo(epoch: number): string {
-  const s = Math.max(0, Date.now() / 1000 - epoch);
+export function timeAgo(epoch: number, now = Date.now() / 1000): string {
+  const s = Math.max(0, now - epoch);
   if (s < 60) return `${Math.floor(s)}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;

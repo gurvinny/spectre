@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   channelsFromFrames, compact, countByChannel, fmtUptime, rssiColor, rssiToStrength,
-  severityColor,
+  severityColor, timeAgo,
 } from "@/lib/format";
 
 test("channelsFromFrames counts per channel and skips null", () => {
@@ -79,4 +79,10 @@ test("compact abbreviates thousands and millions", () => {
 test("severityColor falls back to info for unknown severities", () => {
   assert.equal(severityColor("critical"), "var(--color-sev-critical)");
   assert.equal(severityColor("nonsense"), "var(--color-sev-info)");
+});
+
+test("timeAgo measures from the given now", () => {
+  assert.equal(timeAgo(1000, 1120), "2m");
+  assert.equal(timeAgo(1000, 1000 + 3 * 3600), "3h");
+  assert.equal(timeAgo(2000, 1000), "0s");
 });
