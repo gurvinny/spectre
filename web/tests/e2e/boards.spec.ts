@@ -29,14 +29,14 @@ test("both simulated boards report firmware, plan and health", async ({ page }) 
     const c = card(page, id);
     await expect(c).toBeVisible();
     await expect(c).toContainText(band);
-    await expect(c).toContainText("921600 baud");
-    // The simulator streams over a UART, so its link cell is the line load.
-    await expect(c.getByTestId("board-link")).toHaveText(/%$/);
-    await expect(c).toContainText("live");
-    // Telemetry arrives every 10 s; a loss figure replaces the dash once it has.
-    await expect(c.getByTestId("board-loss")).toHaveText(/%$/, { timeout: 30_000 });
-    // Simulated boards send only well-formed lines.
-    await expect(c.getByTestId("board-malformed")).toHaveText("0");
+    await expect(c.getByTestId("board-firmware")).toContainText("UART 921600 baud");
+    await expect(c.getByTestId("board-status")).toHaveText("live");
+    // The simulator streams over a UART, so its link figure is the line load.
+    await expect(c.getByTestId("board-link")).toHaveText(/% load$/);
+    // Telemetry arrives every 10 s; a loss figure (or a quiet "none") replaces the dash once it has.
+    await expect(c.getByTestId("board-loss")).toHaveText(/^(none|\d+\.\d{2}% · .+)$/, { timeout: 30_000 });
+    // Simulated boards send only well-formed lines: a healthy zero reads "none".
+    await expect(c.getByTestId("board-malformed")).toHaveText("none");
   }
   await expect(page.getByText("Control on")).toBeVisible();
 
@@ -89,4 +89,71 @@ test("the firmware's refusal is shown as a refusal", async ({ page }) => {
   await c.getByTestId("board-apply").click();
   await expect(c.getByTestId("board-result")).toHaveText("set refused: bad channel");
   await expect(c).toContainText("1-13");
+});
+
+/** Rewrites one board in every /api/boards answer before the page sees it. */
+async function rewriteBoards(page: Page, edit: (body: { control_enabled: boolean;
+  boards: Record<string, unknown>[] }) => void) {
+  await page.route("**/api/boards", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    edit(body);
+    await route.fulfill({ response: res, json: body });
+  });
+}
+
+const boardIn = (body: { boards: Record<string, unknown>[] }, id: string) =>
+  body.boards.find((b) => b.sensor_id === id) as Record<string, unknown>;
+
+test("the rate chart draws on the first poll", async ({ page, context }) => {
+  // The sensor keeps the readings: once it has a few, a fresh page needs no warm-up.
+  await expect.poll(async () => {
+    const body = await (await context.request.get(`${API}/api/boards`)).json();
+    const b = body.boards.find((x: { sensor_id: string }) => x.sensor_id === "sim-2.4GHz");
+    return b?.rx_history?.length ?? 0;
+  }, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
+
+  await page.goto("/boards");
+  const c = card(page, "sim-2.4GHz");
+  await expect.poll(async () => Number(await c.getByTestId("board-chart").getAttribute("data-points")),
+    { timeout: 6_000 }).toBeGreaterThanOrEqual(2);
+  await expect(c).not.toContainText("collecting");
+  await expect(c).not.toContainText("waiting for readings");
+});
+
+test("a silent board keeps only Reboot", async ({ page }) => {
+  await rewriteBoards(page, (body) => {
+    boardIn(body, "sim-5GHz").last_seen = Date.now() / 1000 - 600;
+  });
+  await page.goto("/boards");
+  const c = card(page, "sim-5GHz");
+  await expect(c.getByTestId("board-status")).toContainText("silent");
+  await expect(c.getByTestId("board-reboot")).toBeEnabled();
+  await expect(c.getByTestId("board-apply")).toBeDisabled();
+  await expect(c.getByTestId("board-get-config")).toBeDisabled();
+  await expect(c.getByTestId("board-set-dwell")).toBeDisabled();
+  await expect(c.getByTestId("board-result")).toHaveText("Board not reporting: only Reboot is available");
+  await expect(c).toContainText("No data");
+});
+
+test("a live board with a frozen counter says not capturing", async ({ page }) => {
+  await rewriteBoards(page, (body) => {
+    const t = Date.now() / 1000;
+    boardIn(body, "sim-2.4GHz").rx_history = [40, 30, 20, 10, 0].map((ago) => ({ t: t - ago, rx: 5000 }));
+  });
+  await page.goto("/boards");
+  const c = card(page, "sim-2.4GHz");
+  await expect(c.getByTestId("board-status")).toHaveText("not capturing");
+  await expect(c.locator('[data-testid="board-section-level"][data-section="Throughput"]')).toHaveText("check");
+});
+
+test("read-only shows one pill and no controls", async ({ page }) => {
+  await rewriteBoards(page, (body) => {
+    body.control_enabled = false;
+  });
+  await page.goto("/boards");
+  await expect(page.getByText("Read only")).toBeVisible();
+  await expect(page.getByTestId("boards-read-only")).toHaveAttribute("tabindex", "0");
+  await expect(page.getByText("SPECTRE_BOARD_CONTROL=true on the sensor.")).toHaveCount(0);
+  await expect(page.getByTestId("board-apply")).toHaveCount(0);
 });
