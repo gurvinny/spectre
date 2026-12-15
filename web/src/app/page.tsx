@@ -12,7 +12,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useLive } from "@/components/LiveProvider";
 import { usePoll } from "@/hooks/usePoll";
-import { useElementSize } from "@/hooks/useElementSize";
+import { useFit } from "@/hooks/useFit";
+import { CcPanel } from "@/components/command/CcPanel";
+import { RecentActivity } from "@/components/command/RecentActivity";
+import { AllClearCard } from "@/components/command/AllClearCard";
+import { airspaceStatus, ccMode, recentActivity } from "@/lib/ccActivity";
 import { useLiveCount } from "@/hooks/useLiveCount";
 import { useFrameTicker, type TickFrame, type Ticker } from "@/hooks/useFrameTicker";
 import { slideMs } from "@/lib/frameTicker";
@@ -22,7 +26,7 @@ import { Pill, SeverityBadge, MetaLine } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { fmtClock, frameColor, timeAgo } from "@/lib/format";
 import {
-  WINDOWS, bandChannel, detectionId, detectionQueue, fitCount, stretchRowHeight, fmtBand, fmtChannel, peakByChannel,
+  WINDOWS, bandChannel, detectionId, detectionQueue, fmtBand, fmtChannel, peakByChannel,
   resolveSelection, selectionKey, threatChannel, type SeverityFilter, type WindowValue,
 } from "@/lib/commandCenter";
 import type { AccessPoint, Device, Frame, Threat } from "@/lib/types";
@@ -91,32 +95,6 @@ function Select<T extends string>({
 }
 
 /** Panel shell sized for the Command Center grid. */
-function CcPanel({
-  title, sub, right, className, children, labelledBy,
-}: {
-  title: string;
-  sub?: React.ReactNode;
-  right?: React.ReactNode;
-  className?: string;
-  children: React.ReactNode;
-  labelledBy: string;
-}) {
-  return (
-    <section aria-labelledby={labelledBy} className={cn("panel flex flex-col min-w-0 min-h-0 p-4 xl:p-[var(--cc-pad)]", className)}>
-      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-3 xl:mb-[calc(var(--cc-pad)*0.6)]">
-        <div className="min-w-0">
-          <h2 id={labelledBy} className="font-display font-semibold tracking-[-0.005em] text-text text-base leading-tight">
-            {title}
-          </h2>
-          {sub && <p className="text-ui text-muted mt-0.5 truncate">{sub}</p>}
-        </div>
-        {right && <div className="shrink-0 flex items-center gap-2">{right}</div>}
-      </header>
-      <div className="flex-1 min-h-0 flex flex-col">{children}</div>
-    </section>
-  );
-}
-
 function Kpi({ label, value, sub, short, alert }: { label: string; value: number; sub: string; short: string; alert?: boolean }) {
   return (
     <div className="min-w-0 p-4 xl:px-[var(--cc-pad)] xl:py-0 flex flex-col justify-center gap-1.5">
@@ -242,7 +220,7 @@ function QueueList({ rows, selected, onSelect }: { rows: Threat[]; selected: str
   );
 }
 
-function SelectedDetection({ t }: { t: Threat | null }) {
+function SelectedDetection({ t, className }: { t: Threat | null; className?: string }) {
   const did = t ? detectionId(t.id) : null;
   return (
     <CcPanel
@@ -250,10 +228,10 @@ function SelectedDetection({ t }: { t: Threat | null }) {
       labelledBy="cc-selected"
       sub={t ? <span className="font-mono">{did ?? "not stored yet"}</span> : undefined}
       right={t ? <SeverityBadge severity={t.severity} /> : undefined}
-      className="xl:col-span-4"
+      className={cn("xl:col-span-4", className)}
     >
       {!t ? (
-        <p className="text-sm text-muted my-auto">No detections in this window. Airspace nominal.</p>
+        <p className="text-sm text-muted my-auto">No detections match this severity.</p>
       ) : (
         <div className="flex flex-col flex-1 min-h-0">
           <h3
@@ -418,16 +396,6 @@ function FramesList({ ticker, visible, animate }: { ticker: Ticker; visible: num
 }
 
 /** Fills its flex parent and reports how many fixed-height rows fit under a header. */
-function useFit(rowH: number, headerH: number, enabled: boolean, fallback: number) {
-  const [ref, size] = useElementSize<HTMLDivElement>();
-  // The table head's real height once it has rendered; the estimate until then.
-  const head = ref.current?.querySelector("thead")?.getBoundingClientRect().height || headerH;
-  const n = enabled ? fitCount(size.height - head, rowH, 1, 60) : fallback;
-  // Rows that share the leftover space, so the list ends flush with the panel.
-  const fill = enabled ? stretchRowHeight(size.height - head, n, rowH) : rowH;
-  return [ref, n, fill] as const;
-}
-
 export default function CommandCenterPage() {
   const { overview, threats, frames } = useLive();
   const desktop = useMedia("(min-width: 1280px)");
@@ -477,6 +445,15 @@ export default function CommandCenterPage() {
   const ticker = useFrameTicker(frames, framesFit + 1, motion);
   const queueRows = queue.slice(0, Math.max(1, queueFit));
 
+  // Nothing in the window at all (severity aside): row A shows recent activity.
+  const since = now - Number(windowSec);
+  const mode = ccMode(threats, since);
+  const activity = useMemo(
+    () => (mode === "clear" ? recentActivity({ threats, aps, devices, since, now }) : []),
+    [mode, threats, aps, devices, since, now],
+  );
+  const status = useMemo(() => airspaceStatus({ threats, aps, devices, now }), [threats, aps, devices, now]);
+
   const fps = overview?.fps ?? 0;
   const framesShown = useLiveCount(overview?.total_frames ?? 0, fps);
 
@@ -514,12 +491,33 @@ export default function CommandCenterPage() {
           value={overview?.threats_last_hour ?? 0}
           sub="Rolling 60 minutes"
           short="60 min"
-          alert={(overview?.threats_last_hour ?? 0) > 0}
+          alert={mode === "queue" && (overview?.threats_last_hour ?? 0) > 0}
         />
       </section>
 
-      {/* row A */}
+      {/* row A: the queue and the selected detection, or recent activity and all clear */}
+      {mode === "clear" ? (
+        <>
+          {/* first in the DOM so it stacks above the list below desktop */}
+          <AllClearCard
+            key="clear-card"
+            status={status}
+            knownAps={overview?.known_aps ?? 0}
+            className="cc-swap xl:col-span-4 xl:col-start-9 xl:row-start-3"
+          />
+          <RecentActivity
+            key="clear-list"
+            rows={activity}
+            rowH={queueRowH}
+            desktop={desktop}
+            tablet={tablet}
+            className="cc-swap xl:col-span-8 xl:col-start-1 xl:row-start-3"
+          />
+        </>
+      ) : (
+        <>
       <CcPanel
+        key="queue"
         title="Detection queue"
         labelledBy="cc-queue"
         sub={`${queue.length} recent detection${queue.length === 1 ? "" : "s"}`}
@@ -536,11 +534,11 @@ export default function CommandCenterPage() {
             <Select label="Severity" value={severity} onChange={setSeverity} options={SEVERITIES} className="w-[8.75rem]" />
           </>
         }
-        className="xl:col-span-8"
+        className="cc-swap xl:col-span-8"
       >
         <div ref={queueRef} className="xl:flex-1 xl:min-h-0 overflow-hidden">
           {!queue.length ? (
-            <p className="text-sm text-muted py-6">No detections in this window. Airspace nominal.</p>
+            <p className="text-sm text-muted py-6">No detections match this severity.</p>
           ) : desktop || tablet ? (
             <QueueTable rows={queueRows} selected={selectedKey} onSelect={setChosen} rowH={desktop ? queueRowH : 44} />
           ) : (
@@ -558,7 +556,9 @@ export default function CommandCenterPage() {
         </div>
       </CcPanel>
 
-      <SelectedDetection t={selected} />
+      <SelectedDetection key="selected" t={selected} className="cc-swap" />
+        </>
+      )}
 
       {/* row B: on mobile the spectrum comes before the frames */}
       <CcPanel
