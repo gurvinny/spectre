@@ -6,13 +6,14 @@
  */
 "use client";
 
+import { Fragment } from "react";
 import { Check } from "lucide-react";
 import { Panel } from "@/components/ui";
 import { BoardControls } from "@/components/boards/BoardControls";
 import { bandColor, compact, fmtUptime, timeAgo } from "@/lib/format";
 import {
-  bandInName, boardLink, chartStats, firmwareHead, fmtFrac, fmtPct, fmtRate, historyRates,
-  historySpanS, levelColor, liveness, loadLevel, lossLevel, malformedLevel, notCapturing, radioLine,
+  bandInName, boardLink, chartEmptyText, chartSpanS, chartStats, firmwareHead, fmtFrac, fmtPct, fmtRate,
+  historyRates, levelColor, liveness, loadLevel, lossLevel, malformedLevel, notCapturing, radioLine,
   resetNote, sectionLevels, smoothPath, type Level,
 } from "@/lib/boards";
 import type { Board } from "@/lib/types";
@@ -32,8 +33,6 @@ export function BoardCard({ board, now, control, onChange }: {
     : { level: live, ago: board.last_seen != null ? timeAgo(board.last_seen, now) : "never" };
   const accent = quiet ? MUTED : board.band ? bandColor(board.band) : "var(--spectre-primary)";
   const head = firmwareHead(board);
-  const emptyText = !board.firmware?.ver && !board.rx_history?.length
-    ? "no rate data from this firmware" : "waiting for readings";
 
   return (
     <div data-testid="board-card" data-board={board.sensor_id}>
@@ -49,8 +48,9 @@ export function BoardCard({ board, now, control, onChange }: {
             </h2>
             <p className="mt-1 pl-[18px] font-mono text-xs text-muted" title={head.title || undefined}
               data-testid="board-firmware">
+              {/* The separator sits outside the unbreakable parts, so a phone wraps between them. */}
               {head.parts.map((part, i) => (
-                <span key={i} className="whitespace-nowrap">{i > 0 && " · "}{part}</span>
+                <Fragment key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{part}</span></Fragment>
               ))}
             </p>
           </div>
@@ -60,8 +60,8 @@ export function BoardCard({ board, now, control, onChange }: {
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_16rem] gap-5 items-stretch">
             <div className="flex flex-col min-w-0 gap-3">
-              <HeroChart board={board} rates={rates} quiet={quiet} spanS={historySpanS(board.rx_history)}
-                emptyText={emptyText} />
+              <HeroChart board={board} rates={rates} quiet={quiet} spanS={chartSpanS(board.rx_history)}
+                emptyText={chartEmptyText(board)} />
               <section className="pt-3 border-t border-line">
                 <SectionTitle accent={accent}>Radio</SectionTitle>
                 <p className="font-mono text-[13px] text-text">{radioLine(board.plan)}</p>
@@ -292,7 +292,8 @@ function HeroChart({ board, rates, quiet, spanS, emptyText }: {
           </>
         ) : (
           <div className="absolute inset-0 grid place-items-center rounded-[var(--spectre-control-radius)] border border-dashed border-line">
-            <span className="font-mono text-xs text-muted">{emptyText}</span>
+            {/* A quiet board's badge says it all; the two would overlap in the same spot. */}
+            {!quiet && <span className="font-mono text-xs text-muted">{emptyText}</span>}
           </div>
         )}
         {quiet && (

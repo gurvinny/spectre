@@ -7,7 +7,7 @@ import { test } from "node:test";
 import {
   ackText, boardLink, buildSetCommand, fmtFrac, fmtPct, fmtRate, levelColor,
   liveness, loadLevel, lossLevel, malformedLevel, parseChannels, rxRates,
-  bandInName, chartStats, firmwareHead, historyRates, historySpanS, notCapturing, radioLine, resetNote,
+  bandInName, chartEmptyText, chartSpanS, chartStats, historySeries, firmwareHead, historyRates, historySpanS, notCapturing, radioLine, resetNote,
   RESTART_FLAG_MS, sectionLevels, smoothPath, worstLevel,
 } from "@/lib/boards";
 import type { Board, BoardHealth } from "@/lib/types";
@@ -287,4 +287,21 @@ test("the band is named only when the board id does not already say it", () => {
   // A digit in a device name is not a band: ttyUSB5 is not "5GHz".
   assert.equal(bandInName("ttyUSB5", "5GHz"), false);
   assert.equal(bandInName("x", null), false);
+});
+
+test("the chart's span covers only the readings since a reset", () => {
+  const h = [0, 120, 240, 360, 480, 540, 600].map((t, i) => ({ t, rx: i < 4 ? 1000 + t : t - 470 }));
+  assert.deepEqual(historySeries(h).map((s) => s.t), [480, 540, 600]);
+  assert.equal(chartSpanS(h), 120);
+  assert.equal(chartSpanS([{ t: 5, rx: 1 }, { t: 5, rx: 2 }]), null);
+  assert.equal(chartSpanS(undefined), null);
+});
+
+test("the empty chart names v1 firmware only when the boot line says so", () => {
+  const v1 = boardOf({ firmware: fwOf({ ver: null }), rx_history: [] });
+  assert.equal(chartEmptyText(v1), "no rate data from this firmware");
+  assert.equal(chartEmptyText(boardOf({ firmware: null, rx_history: [] })), "waiting for readings");
+  assert.equal(chartEmptyText(boardOf({ rx_history: [] })), "waiting for readings");
+  assert.equal(chartEmptyText(boardOf({ firmware: fwOf({ ver: null }), rx_history: [{ t: 1, rx: 1 }] })),
+    "waiting for readings");
 });

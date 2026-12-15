@@ -144,5 +144,12 @@ export const MUTATIONS = [
    "the band is named only when the board id does not already say it"],
   ["band-case-sensitive", "  return id.toLowerCase().includes(band.toLowerCase());", "  return id.includes(band);",
    "the band is named only when the board id does not already say it"],
+  ["span-over-raw-history", "  return historySpanS(historySeries(h));", "  return historySpanS(h ?? []);",
+   "the chart's span covers only the readings since a reset"],
+  ["empty-text-v1-when-unknown", "  return b.firmware != null && !b.firmware.ver && !b.rx_history?.length",
+   "  return !b.firmware?.ver && !b.rx_history?.length",
+   "the empty chart names v1 firmware only when the boot line says so"],
+  ["empty-text-ignores-history", " && !b.firmware.ver && !b.rx_history?.length", " && !b.firmware.ver",
+   "the empty chart names v1 firmware only when the boot line says so"],
 ];
 export const SURVIVORS = {};

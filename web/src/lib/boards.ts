@@ -139,6 +139,11 @@ export function rxRates(samples: RxSample[]): number[] {
  * kept: the board reported and captured nothing, which is a rate of 0.
  */
 export function historyRates(h: RxSample[] | undefined): number[] {
+  return rxRates(historySeries(h));
+}
+
+/** The readings the chart plots: in time order, one per time, from the last restart on. */
+export function historySeries(h: RxSample[] | undefined): RxSample[] {
   const sorted = [...(h ?? [])].sort((a, b) => a.t - b.t);
   let series: RxSample[] = [];
   for (const s of sorted) {
@@ -147,7 +152,18 @@ export function historyRates(h: RxSample[] | undefined): number[] {
     if (last && s.rx < last.rx) series = [];
     series.push(s);
   }
-  return rxRates(series);
+  return series;
+}
+
+/** Seconds the plotted line covers: after a restart that is only the readings since it. */
+export function chartSpanS(h: RxSample[] | undefined): number | null {
+  return historySpanS(historySeries(h));
+}
+
+/** What an empty chart says: v1 firmware (a boot line with no version) never sends rx_total. */
+export function chartEmptyText(b: Pick<Board, "firmware" | "rx_history">): string {
+  return b.firmware != null && !b.firmware.ver && !b.rx_history?.length
+    ? "no rate data from this firmware" : "waiting for readings";
 }
 
 /** Rates kept at 0 this many readings in a row (30 s of telemetry) mean the radio is stuck. */
