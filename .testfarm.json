@@ -7,6 +7,14 @@
     ".venv/bin/python sensor/scripts/mutate.py": {
       "cpus": 4,
       "mem_gb": 3
+    },
+    "npm --prefix web test": {
+      "cpus": 2,
+      "mem_gb": 2
+    },
+    "npm --prefix web run test:mutate": {
+      "cpus": 4,
+      "mem_gb": 3
     }
   },
   "setup": [
@@ -25,15 +33,22 @@
       ".venv/bin/python",
       "-r",
       "sensor/requirements-dev.txt"
+    ],
+    [
+      "bash",
+      "-c",
+      "[ -d web/node_modules ] || npm ci --prefix web --no-audit --no-fund"
     ]
   ],
   "cache": {
     "key": [
       "sensor/requirements.txt",
-      "sensor/requirements-dev.txt"
+      "sensor/requirements-dev.txt",
+      "web/package-lock.json"
     ],
     "paths": [
-      ".venv"
+      ".venv",
+      "web/node_modules"
     ]
   }
 }
