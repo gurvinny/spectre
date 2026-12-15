@@ -113,11 +113,13 @@ test("the rate chart draws on the first poll", async ({ page, context }) => {
     return b?.rx_history?.length ?? 0;
   }, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
 
+  // Check on the page's FIRST /api/boards answer, before a second poll (5 s) could help.
+  const first = page.waitForResponse((r) => r.url().endsWith("/api/boards") && r.request().method() === "GET");
   await page.goto("/boards");
+  await first;
   const c = card(page, "sim-2.4GHz");
   await expect.poll(async () => Number(await c.getByTestId("board-chart").getAttribute("data-points")),
-    { timeout: 6_000 }).toBeGreaterThanOrEqual(2);
-  await expect(c).not.toContainText("collecting");
+    { timeout: 3_000 }).toBeGreaterThanOrEqual(2);
   await expect(c).not.toContainText("waiting for readings");
 });
 
@@ -156,4 +158,54 @@ test("read-only shows one pill and no controls", async ({ page }) => {
   await expect(page.getByTestId("boards-read-only")).toHaveAttribute("tabindex", "0");
   await expect(page.getByText("SPECTRE_BOARD_CONTROL=true on the sensor.")).toHaveCount(0);
   await expect(page.getByTestId("board-apply")).toHaveCount(0);
+});
+
+test("a silent board with no readings shows one clear badge", async ({ page }) => {
+  await rewriteBoards(page, (body) => {
+    const b = boardIn(body, "sim-5GHz");
+    b.last_seen = Date.now() / 1000 - 600;
+    b.rx_history = [];
+  });
+  await page.goto("/boards");
+  const c = card(page, "sim-5GHz");
+  await expect(c).toContainText("No data");
+  await expect(c.getByText("waiting for readings")).toHaveCount(0);
+  await expect(c.getByText("no rate data from this firmware")).toHaveCount(0);
+});
+
+test("a result from before a board went silent gives way to the silent line", async ({ page }) => {
+  let silent = false;
+  await rewriteBoards(page, (body) => {
+    if (silent) boardIn(body, "sim-2.4GHz").last_seen = Date.now() / 1000 - 600;
+  });
+  await page.goto("/boards");
+  const c = card(page, "sim-2.4GHz");
+  await c.getByTestId("board-apply").click();
+  await expect(c.getByTestId("board-result")).toHaveText("nothing to change");
+  silent = true;
+  await expect(c.getByTestId("board-status")).toContainText("silent", { timeout: 10_000 });
+  await expect(c.getByTestId("board-result")).toHaveText("Board not reporting: only Reboot is available");
+  await expect(c.getByTestId("board-apply")).toBeDisabled();
+});
+
+test("the read-only hint shows on keyboard focus", async ({ page }) => {
+  await rewriteBoards(page, (body) => {
+    body.control_enabled = false;
+  });
+  await page.goto("/boards");
+  const pill = page.getByTestId("boards-read-only");
+  await expect(pill).toBeVisible();
+  const hint = page.getByText("Board commands are off. Set SPECTRE_BOARD_CONTROL=true on the sensor to enable them.");
+  await expect(hint).toBeHidden();
+  await pill.focus();
+  await expect(hint).toBeVisible();
+});
+
+test("on a phone the firmware subtitle wraps between parts", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/boards");
+  const fw = card(page, "sim-2.4GHz").getByTestId("board-firmware");
+  await expect(fw).toContainText("921600 baud");
+  const over = await fw.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(over).toBeLessThanOrEqual(0);
 });
