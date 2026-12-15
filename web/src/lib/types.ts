@@ -175,7 +175,12 @@ export interface Board {
   last_ack: BoardAck | null;
   /** Lines from this board that did not parse since the sensor started. */
   malformed_lines?: number;
+  /** Its newest stored rx_total readings (telemetry, one per 10 s), oldest first. */
+  rx_history?: RxSample[];
 }
+
+/** One reading of a board's cumulative received-frame counter. */
+export interface RxSample { t: number; rx: number }
 
 export interface BoardsResponse {
   control_enabled: boolean;

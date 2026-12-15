@@ -7,6 +7,8 @@ import { test } from "node:test";
 import {
   ackText, boardLink, buildSetCommand, fmtFrac, fmtPct, fmtRate, levelColor, linkStat, linkText,
   liveness, loadLevel, lossLevel, malformedLevel, parseChannels, pushSample, rxRates, RATE_SAMPLES,
+  bandInName, chartStats, firmwareHead, historyRates, historySpanS, notCapturing, radioLine, resetNote,
+  RESTART_FLAG_MS, sectionLevels, smoothPath, worstLevel,
 } from "@/lib/boards";
 import type { Board, BoardHealth } from "@/lib/types";
 
@@ -197,4 +199,146 @@ test("rates are frames per second between readings", () => {
   assert.deepEqual(rxRates([{ t: 0, rx: 0 }]), []);
   assert.deepEqual(rxRates([]), []);
   assert.deepEqual(rxRates([{ t: 5, rx: 0 }, { t: 5, rx: 10 }]), []);
+});
+
+const boardOf = (over: Partial<Board> = {}): Board => ({
+  sensor_id: "ttyACM0", band: "5GHz", last_seen: 100, controllable: true,
+  firmware: fwOf({ link: "usb" }),
+  plan: { channels: "36-165", dwell_ms: 200, pin: 0, filter: null, dedup: null, ap_info_s: null },
+  health: health({ link: "usb", loss_pct: 0, uart_load: null, queue_fill: 0.1, uptime_ms: 3_600_000 }),
+  last_cmd: null, last_ack: null, malformed_lines: 0, rx_history: [],
+  ...over,
+});
+
+test("stored readings fold into rates, keeping a repeated counter as zero", () => {
+  assert.deepEqual(historyRates([{ t: 0, rx: 0 }, { t: 10, rx: 100 }, { t: 20, rx: 100 }, { t: 30, rx: 300 }]),
+    [10, 0, 20]);
+  assert.deepEqual(historyRates(undefined), []);
+  assert.deepEqual(historyRates([]), []);
+});
+
+test("a reading at the same time as the last one is dropped", () => {
+  assert.deepEqual(historyRates([{ t: 0, rx: 0 }, { t: 10, rx: 100 }, { t: 10, rx: 105 }, { t: 20, rx: 200 }]),
+    [10, 10]);
+});
+
+test("readings out of order are sorted by time first", () => {
+  assert.deepEqual(historyRates([{ t: 20, rx: 300 }, { t: 0, rx: 0 }, { t: 10, rx: 100 }]), [10, 20]);
+});
+
+test("a counter that went down restarts the history series", () => {
+  assert.deepEqual(historyRates([{ t: 0, rx: 500 }, { t: 10, rx: 600 }, { t: 20, rx: 10 }, { t: 30, rx: 30 }]),
+    [2]);
+});
+
+test("not capturing needs the last three rates at zero", () => {
+  assert.equal(notCapturing([5, 0, 0]), false);
+  assert.equal(notCapturing([5, 0, 0, 0]), true);
+  assert.equal(notCapturing([0, 0, 0]), true);
+  assert.equal(notCapturing([0, 0]), false);
+  assert.equal(notCapturing([0, 0, 0, 1]), false);
+  assert.equal(notCapturing([]), false);
+});
+
+test("history span is the first to last reading", () => {
+  assert.equal(historySpanS([]), null);
+  assert.equal(historySpanS(undefined), null);
+  assert.equal(historySpanS([{ t: 5, rx: 1 }]), null);
+  assert.equal(historySpanS([{ t: 5, rx: 1 }, { t: 100, rx: 2 }, { t: 245, rx: 3 }]), 240);
+});
+
+test("chart stats: current, average, peak and the change against the average", () => {
+  assert.deepEqual(chartStats([]), { current: null, avg: null, peak: null, vsAvgPct: null });
+  assert.deepEqual(chartStats([100, 200, 300]), { current: 300, avg: 200, peak: 300, vsAvgPct: 50 });
+  assert.deepEqual(chartStats([300, 200, 100]), { current: 100, avg: 200, peak: 300, vsAvgPct: -50 });
+  assert.equal(chartStats([0, 0]).vsAvgPct, null);
+});
+
+test("the smooth path runs through every point", () => {
+  assert.equal(smoothPath([]), "");
+  assert.equal(smoothPath([[0, 10]]), "");
+  const d = smoothPath([[0, 10], [100, 10]]);
+  assert.ok(d.startsWith("M0.00,10.00C"), d);
+  assert.ok(d.endsWith("100.00,10.00"), d);
+  assert.equal(smoothPath([[0, 0], [50, 20], [100, 0]]).match(/C/g)?.length, 2);
+  // Catmull-Rom: the first control point leans toward the next point by a sixth.
+  assert.ok(smoothPath([[0, 0], [60, 60], [120, 0]]).startsWith("M0.00,0.00C10.00,10.00 "));
+});
+
+test("the radio line says pinned or hopping, with the dwell", () => {
+  const plan = boardOf().plan;
+  assert.equal(radioLine({ ...plan, pin: 36, channels: "1-13", dwell_ms: 300 }), "Pinned on ch 36 · 300 ms dwell");
+  assert.equal(radioLine({ ...plan, pin: 0, channels: "1-13", dwell_ms: 300 }), "Hopping ch 1-13 · 300 ms dwell");
+  assert.equal(radioLine({ ...plan, pin: null, channels: null, dwell_ms: null }), "Hopping all channels");
+  assert.equal(radioLine({ ...plan, pin: null, channels: "", dwell_ms: 0 }), "Hopping all channels · 0 ms dwell");
+});
+
+test("the firmware subtitle names chip, version and link, with the build in the tooltip", () => {
+  assert.deepEqual(firmwareHead({ firmware: fwOf({ chip: "ESP32-C5", link: "usb", elf_sha: "abc123" }),
+    health: health({ link: "usb" }) }),
+  { parts: ["ESP32-C5", "fw 2.1.0", "native USB"], title: "build abc123" });
+  assert.deepEqual(firmwareHead({ firmware: fwOf({ chip: "ESP32-C5", baud: 921600 }), health: health() }),
+    { parts: ["ESP32-C5", "fw 2.1.0", "UART 921600 baud"], title: "" });
+  assert.deepEqual(firmwareHead({ firmware: fwOf({ chip: null, ver: null, baud: null }), health: health() }),
+    { parts: ["original firmware", "UART"], title: "" });
+  assert.deepEqual(firmwareHead({ firmware: null, health: health() }), { parts: ["no boot line yet"], title: "" });
+});
+
+test("a restart is flagged only for abnormal reasons", () => {
+  const up = 60_000;
+  for (const r of ["poweron", "software", "usb", "external", "jtag"]) assert.equal(resetNote(r, up), null, r);
+  assert.equal(resetNote(null, up), null);
+  assert.equal(resetNote(undefined, up), null);
+  assert.equal(resetNote("panic", up), "crash");
+  for (const r of ["int_wdt", "task_wdt", "wdt"]) assert.equal(resetNote(r, up), "watchdog (hang)", r);
+  assert.equal(resetNote("brownout", up), "power dip");
+  assert.equal(resetNote("other", up), "unknown cause");
+  assert.equal(resetNote("sdio", up), "unknown cause");
+});
+
+test("a restart is flagged only during the board's first day back", () => {
+  assert.equal(RESTART_FLAG_MS, 86_400_000);
+  assert.equal(resetNote("panic", 86_399_999), "crash");
+  assert.equal(resetNote("panic", 86_400_000), null);
+  assert.equal(resetNote("panic", null), null);
+  assert.equal(resetNote("panic", undefined), null);
+});
+
+test("the worst level wins", () => {
+  assert.equal(worstLevel("ok", "warn"), "warn");
+  assert.equal(worstLevel("warn", "crit"), "crit");
+  assert.equal(worstLevel("crit", "ok"), "crit");
+  assert.equal(worstLevel("none"), "ok");
+  assert.equal(worstLevel(), "ok");
+});
+
+test("section levels for a healthy board are all ok", () => {
+  assert.deepEqual(sectionLevels(boardOf()), { throughput: "ok", link: "ok", health: "ok" });
+});
+
+test("section levels take each section's worst figure", () => {
+  const b = boardOf({
+    firmware: fwOf({ reset: "panic" }),
+    health: health({ loss_pct: 1.24, uart_load: 0.91, queue_fill: 0.93, uptime_ms: 60_000 }),
+    malformed_lines: 3,
+  });
+  assert.deepEqual(sectionLevels(b), { throughput: "warn", link: "crit", health: "warn" });
+  assert.equal(sectionLevels(boardOf({ health: health({ link: "usb", queue_fill: 0.95 }) })).link, "crit");
+  assert.equal(sectionLevels(boardOf({ malformed_lines: 2 })).health, "warn");
+  assert.equal(sectionLevels(boardOf({ firmware: fwOf({ reset: "brownout" }),
+    health: health({ uptime_ms: 1000 }) })).health, "warn");
+});
+
+test("a frozen counter marks throughput", () => {
+  const rx_history = [0, 10, 20, 30, 40].map((t) => ({ t, rx: 777 }));
+  assert.equal(sectionLevels(boardOf({ rx_history })).throughput, "warn");
+});
+
+test("the band is named only when the board id does not already say it", () => {
+  assert.equal(bandInName("sim-2.4GHz", "2.4GHz"), true);
+  assert.equal(bandInName("SIM-5ghz", "5GHz"), true);
+  assert.equal(bandInName("ttyACM0", "5GHz"), false);
+  // A digit in a device name is not a band: ttyUSB5 is not "5GHz".
+  assert.equal(bandInName("ttyUSB5", "5GHz"), false);
+  assert.equal(bandInName("x", null), false);
 });
