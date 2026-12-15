@@ -74,7 +74,15 @@ MUTATIONS = [
      'str(value).replace("\\r", "\\\\r")', "str(value)",
      "test_log_line_cannot_be_split_by_a_board_name"),
     ('api-malformed-not-passed',
-     'senders,\n                                              pipeline.malformed_lines)}', 'senders)}',
+     'senders,\n                                              pipeline.malformed_lines,\n', 'senders,\n',
      'test_lists_malformed_lines_per_board'),
+    ("api-no-history",
+     "                                              pipeline.malformed_lines,\n                                              history=lambda",
+     "                                              pipeline.malformed_lines,\n                                              _h=lambda",
+     "test_lists_rx_history_per_board"),
+    ("api-history-default-cap",
+     "                                                  sid, boards.RX_HISTORY))}",
+     "                                                  sid, 61))}",
+     "test_rx_history_on_the_route_is_the_newest_sixty"),
 ]
 SURVIVORS = {}

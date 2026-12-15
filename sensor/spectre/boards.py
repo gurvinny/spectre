@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import Mapping
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 CONTROL_ENV = "SPECTRE_BOARD_CONTROL"
 COMMANDS = ("get_config", "set", "reset_config", "reboot")
@@ -102,9 +102,10 @@ def _with_ts(r: Optional[dict]) -> Optional[dict]:
 
 
 def summarize(sensor_id: str, latest: Mapping[str, dict], controllable: bool,
-              malformed_lines: int = 0) -> dict:
+              malformed_lines: int = 0, rx_history: list[dict] | None = None) -> dict:
     """One board's card: *latest* maps each kind to its newest stored row;
-    *malformed_lines* counts its lines that did not parse since the sensor started."""
+    *malformed_lines* counts its lines that did not parse since the sensor started;
+    *rx_history* is its recent ``{t, rx}`` readings, oldest first."""
     rows = list(latest.values())
     newest = max(rows, key=lambda r: r["received_at"]) if rows else None
     boot, ack = latest.get("boot"), latest.get("cmd_ack")
@@ -150,18 +151,22 @@ def summarize(sensor_id: str, latest: Mapping[str, dict], controllable: bool,
         "last_cmd": _with_ts(latest.get("cmd")),
         "last_ack": _with_ts(ack),
         "malformed_lines": malformed_lines,
+        "rx_history": list(rx_history or []),
     }
 
 
 def list_boards(latest_rows: list[dict], controllable: set[str] | Mapping[str, Any],
-                malformed: Mapping[str, int] | None = None) -> list[dict]:
-    """Every board with stored rows or a live command path, sorted by id."""
+                malformed: Mapping[str, int] | None = None,
+                history: Callable[[str], list[dict]] | None = None) -> list[dict]:
+    """Every board with stored rows or a live command path, sorted by id.
+    *history* returns a board's recent rx readings; it is asked once per board."""
     malformed = malformed or {}
     by_board: dict[str, dict[str, dict]] = {}
     for r in latest_rows:
         by_board.setdefault(r["sensor_id"], {})[r["kind"]] = r
     ids = sorted(set(by_board) | set(controllable))
-    return [summarize(sid, by_board.get(sid, {}), sid in controllable, malformed.get(sid, 0))
+    return [summarize(sid, by_board.get(sid, {}), sid in controllable, malformed.get(sid, 0),
+                      history(sid) if history else None)
             for sid in ids]
 
 

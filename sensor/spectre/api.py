@@ -348,7 +348,9 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
     def list_boards(user: str = Depends(current_user)) -> dict:
         return {"control_enabled": control,
                 "boards": boards.list_boards(store.latest_board_events(), senders,
-                                              pipeline.malformed_lines)}
+                                              pipeline.malformed_lines,
+                                              history=lambda sid: store.rx_history(
+                                                  sid, boards.RX_HISTORY))}
 
     @app.post("/api/boards/{sensor_id}/cmd")
     def board_command(sensor_id: str, body: dict,

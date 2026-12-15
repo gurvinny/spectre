@@ -131,6 +131,21 @@ class TestHealth(unittest.TestCase):
 
 class TestSummarize(unittest.TestCase):
 
+    def test_summary_has_an_empty_rx_history_by_default(self):
+        self.assertEqual(boards.summarize("a", {}, False)["rx_history"], [])
+
+    def test_list_boards_asks_history_once_per_listed_board(self):
+        asked = []
+
+        def history(sid):
+            asked.append(sid)
+            return [{"t": 1.0, "rx": len(sid)}]
+        out = boards.list_boards([row("boot", BOOT_V2, 1.0, sensor="bb")], {"a": None},
+                                 history=history)
+        self.assertEqual(sorted(asked), ["a", "bb"])
+        self.assertEqual({b["sensor_id"]: b["rx_history"] for b in out},
+                         {"a": [{"t": 1.0, "rx": 1}], "bb": [{"t": 1.0, "rx": 2}]})
+
     def test_summary_carries_firmware_plan_and_last_seen(self):
         latest = {"boot": row("boot", BOOT_V2, 100.0),
                   "telemetry": row("telemetry", TELEMETRY, 160.0)}
@@ -411,6 +426,23 @@ class TestBoardsRoute(BoardApiCase):
         by_id = {b["sensor_id"]: b for b in self.client.get("/api/boards").json()["boards"]}
         self.assertEqual((by_id["ttyUSB9"]["malformed_lines"],
                           by_id["ttyUSB1"]["malformed_lines"]), (3, 0))
+
+    def test_lists_rx_history_per_board(self):
+        for ts, rx in ((10.0, 100), (20.0, 160)):
+            self.store.insert_board_event(
+                row("telemetry", dict(TELEMETRY, rx_total=rx), ts, sensor="ttyUSB9"))
+        by_id = {b["sensor_id"]: b for b in self.client.get("/api/boards").json()["boards"]}
+        self.assertEqual(by_id["ttyUSB9"]["rx_history"],
+                         [{"t": 10.0, "rx": 100}, {"t": 20.0, "rx": 160}])
+        self.assertEqual(by_id["ttyUSB1"]["rx_history"], [])
+
+    def test_rx_history_on_the_route_is_the_newest_sixty(self):
+        for i in range(61):
+            self.store.insert_board_event(
+                row("telemetry", dict(TELEMETRY, rx_total=i), float(i), sensor="ttyUSB9"))
+        by_id = {b["sensor_id"]: b for b in self.client.get("/api/boards").json()["boards"]}
+        hist = by_id["ttyUSB9"]["rx_history"]
+        self.assertEqual((len(hist), hist[0]["rx"], hist[-1]["rx"]), (60, 1, 60))
 
     def test_senders_registered_after_startup_are_seen(self):
         self.senders["sim-5GHz"] = self.board.send
