@@ -105,6 +105,33 @@ export interface KnownNetwork {
   added_at: number;
 }
 
+/** Which MACs of a pasted list (2+) matched no row in this scope with these
+ *  filters; `other_tab` are those the other inventory table holds. Normalized
+ *  lowercase hex, no separators. */
+export interface InventoryCoverage {
+  asked: number;
+  missing: string[];
+  other_tab: string[];
+  truncated: boolean;
+}
+
+export interface DevicesResponse {
+  devices: Device[];
+  capped: boolean;
+  coverage: InventoryCoverage | null;
+}
+
+export interface AccessPointsResponse {
+  access_points: AccessPoint[];
+  capped: boolean;
+  coverage: InventoryCoverage | null;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  macs: string[];
+}
+
 export interface SearchResult {
   kind: "device" | "ap" | "threat" | "known";
   ref: string;
