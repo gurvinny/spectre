@@ -101,5 +101,22 @@ MUTATIONS = [
     ("ws-subscriber-leaks",
      "            pipeline.unsubscribe(queue)\n", "            pass\n",
      "test_session_gets_a_snapshot_first"),
+    # ── Inventory and search parameters (#197, #204) ──
+    ("api-muted-flag-ignored",
+     'flags = ({"muted": config.get("muted_devices", []) or [] if muted else None}',
+     'flags = ({"muted": None}',
+     "test_devices_filters_and_sort"),
+    ("api-coverage-always",
+     "                    if len(query.macs) >= 2 else None)",
+     "                    if len(query.macs) >= 1 else None)",
+     "test_coverage_shape"),
+    ("api-capped-off-by-one",
+     '"capped": len(rows) == limit,',
+     '"capped": len(rows) > limit,',
+     "test_capped"),
+    ("api-search-drops-macs",
+     "        return store.search(q, _clamp(limit, 50))",
+     '        return {"results": store.search(q, _clamp(limit, 50))["results"], "macs": []}',
+     "test_search_echoes_macs"),
 ]
 SURVIVORS = {}

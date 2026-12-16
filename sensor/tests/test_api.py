@@ -164,6 +164,74 @@ class TestData(ApiCase):
         only = self.client.get("/api/frames?type=deauth").json()["frames"]
         self.assertEqual(only, [])
 
+    def _inv(self):
+        now = time.time()
+        dev = lambda m, rssi, bands, ago: {  # noqa: E731
+            "mac": m, "first_seen": now - ago, "last_seen": now - ago, "bands": bands,
+            "last_rssi": rssi, "min_rssi": rssi, "max_rssi": rssi, "frames": 1,
+            "is_random": 0, "last_ssid": None}
+        self.store.upsert_devices([dev("AA:00:00:00:00:01", -40, "2.4GHz", 0),
+                                   dev("AA:00:00:00:00:02", -80, "5GHz", 1),
+                                   dev("AA:00:00:00:00:03", -60, "2.4GHz,5GHz", 2)])
+        self.store.upsert_aps([{"bssid": AP, "ssid": "ExampleNet", "band": "2.4GHz",
+                                "channels": "6", "first_seen": now - 9000,
+                                "last_seen": now - 9000, "last_rssi": -50, "beacons": 3,
+                                "is_known": 0}])
+
+    def test_devices_filters_and_sort(self):
+        self._inv()
+        get = lambda qs: [d["mac"][-2:] for d in  # noqa: E731
+                          self.client.get(f"/api/devices?{qs}").json()["devices"]]
+        self.assertEqual(get(""), ["01", "02", "03"])
+        self.assertEqual(get("sort=rssi_asc"), ["02", "03", "01"])
+        self.assertEqual(get("band=5&sort=rssi_desc"), ["03", "02"])
+        self.assertEqual(get("q=aa:00:00:00:00:03,AA-00-00-00-00-01"), ["01", "03"])
+        self.client.post("/api/muted-devices", json={"mac": "aa:00:00:00:00:02"})
+        self.assertEqual(get("muted=1"), ["02"])
+        self.assertEqual(get("muted=0"), ["01", "02", "03"])
+
+    def test_aps_trusted_live(self):
+        self._inv()
+        get = lambda qs: [a["bssid"] for a in  # noqa: E731
+                          self.client.get(f"/api/access-points?scope=all&{qs}")
+                          .json()["access_points"]]
+        self.assertEqual(get("trusted=1"), [])
+        self.client.post("/api/known-networks", json={"ssid": "ExampleNet", "bssid": AP})
+        self.assertEqual(get("trusted=1"), [AP])
+        self.assertEqual(get("sort=beacons&band=2.4"), [AP])
+        row = self.client.get("/api/access-points?scope=all").json()["access_points"][0]
+        self.assertEqual(row["is_known"], 1)
+
+    def test_bad_params_422(self):
+        for path in ("/api/devices?sort=beacons", "/api/devices?sort=bogus",
+                     "/api/devices?band=6", "/api/access-points?sort=bogus",
+                     "/api/access-points?band=6", "/api/devices?scope=all&band=2"):
+            self.assertEqual(self.client.get(path).status_code, 422, path)
+
+    def test_coverage_shape(self):
+        self._inv()
+        body = self.client.get("/api/devices?scope=all&q=AA:00:00:00:00:01 "
+                               f"{AP} AA:00:00:00:00:99").json()
+        self.assertEqual(body["coverage"], {
+            "asked": 3, "missing": ["00005e005301", "aa0000000099"],
+            "other_tab": ["00005e005301"], "truncated": False})
+        one = self.client.get("/api/devices?q=AA:00:00:00:00:01").json()
+        self.assertIsNone(one["coverage"])
+        aps = self.client.get(f"/api/access-points?scope=all&trusted=1&q={AP} "
+                              "AA:00:00:00:00:02").json()
+        self.assertEqual(aps["coverage"]["missing"], ["00005e005301", "aa0000000002"])
+
+    def test_capped(self):
+        self._inv()
+        self.assertTrue(self.client.get("/api/devices?limit=3").json()["capped"])
+        self.assertFalse(self.client.get("/api/devices?limit=4").json()["capped"])
+        self.assertTrue(self.client.get("/api/devices?limit=1").json()["capped"])
+
+    def test_search_echoes_macs(self):
+        body = self.client.get("/api/search?q=AA:BB:CC:DD:EE:FF,11-22-33-44-55-66").json()
+        self.assertEqual(body["macs"], ["aabbccddeeff", "112233445566"])
+        self.assertEqual(body["results"], [])
+
     def test_inventory_scopes(self):
         now = time.time()
         rows = [{"mac": m, "first_seen": ts, "last_seen": ts, "bands": "2.4GHz",

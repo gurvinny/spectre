@@ -14,6 +14,7 @@ import os
 import time
 from collections import deque
 from collections.abc import Callable, Mapping
+from typing import Literal
 
 from fastapi import (Depends, FastAPI, HTTPException, Request, Response,
                      WebSocket, WebSocketDisconnect)
@@ -23,6 +24,7 @@ from . import __version__, boards
 from .auth import hash_password, new_session_token, verify_password
 from .config import Config
 from .pipeline import Pipeline
+from .query import parse_query
 from .store import Store
 
 log = logging.getLogger("spectre.api")
@@ -243,22 +245,43 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
             return (None, None)
         return (cut, None)  # active (default)
 
+    def _inventory(kind: str, limit: int, scope: str, q: str, band: str,
+                   sort: str, *, muted: bool = False, trusted: bool = False) -> dict:
+        """Search, filter and sort in SQL before the limit, so a filtered or
+        MAC-list view is complete; ``coverage`` says which listed MACs matched."""
+        since, until = _inv_window("device" if kind == "devices" else "ap", scope)
+        query = parse_query(q)
+        limit = _clamp(limit, 2000)
+        flags = ({"muted": config.get("muted_devices", []) or [] if muted else None}
+                 if kind == "devices" else {"trusted": trusted})
+        # band/sort arrive validated (Literal -> 422); the store's ValueError is
+        # a programming guard, not an input path.
+        lister = store.list_devices if kind == "devices" else store.list_aps
+        rows = lister(limit, since, until, q=query, band=band, sort=sort, **flags)
+        coverage = (store.inventory_coverage(kind, query, since, until, band=band, **flags)
+                    if len(query.macs) >= 2 else None)
+        return {"rows": rows, "capped": len(rows) == limit, "coverage": coverage}
+
     @app.get("/api/devices")
-    def devices(limit: int = 500, scope: str = "active",
+    def devices(limit: int = 500, scope: str = "active", q: str = "",
+                band: Literal["all", "2.4", "5"] = "all", muted: bool = False,
+                sort: Literal["recent", "rssi_desc", "rssi_asc"] = "recent",
                 user: str = Depends(current_user)) -> dict:
-        since, until = _inv_window("device", scope)
-        return {"devices": store.list_devices(_clamp(limit, 2000), since, until)}
+        r = _inventory("devices", limit, scope, q, band, sort, muted=muted)
+        return {"devices": r["rows"], "capped": r["capped"], "coverage": r["coverage"]}
 
     @app.get("/api/access-points")
-    def access_points(limit: int = 500, scope: str = "active",
+    def access_points(limit: int = 500, scope: str = "active", q: str = "",
+                      band: Literal["all", "2.4", "5"] = "all", trusted: bool = False,
+                      sort: Literal["recent", "rssi_desc", "rssi_asc", "beacons"] = "recent",
                       user: str = Depends(current_user)) -> dict:
-        since, until = _inv_window("ap", scope)
-        return {"access_points": store.list_aps(_clamp(limit, 2000), since, until)}
+        r = _inventory("aps", limit, scope, q, band, sort, trusted=trusted)
+        return {"access_points": r["rows"], "capped": r["capped"], "coverage": r["coverage"]}
 
     @app.get("/api/search")
     def search(q: str = "", limit: int = 20,
                user: str = Depends(current_user)) -> dict:
-        return {"results": store.search(q, _clamp(limit, 50))}
+        return store.search(q, _clamp(limit, 50))
 
     @app.get("/api/threats")
     def threats(limit: int = 200, user: str = Depends(current_user)) -> dict:
