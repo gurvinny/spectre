@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Settings | null>(null);
   const [saved, setSaved] = useState(false);
   const [section, setSection] = useState<string>(DEFAULT_SECTION);
-  const { conn, overview } = useLive();
+  const { conn, overview, overviewStale } = useLive();
 
   useEffect(() => {
     if (data?.settings && !draft) setDraft(data.settings);
@@ -150,7 +150,7 @@ export default function SettingsPage() {
               >
                 <Rows single>
                   <WazuhStatusRow
-                    view={wazuhView(overview?.wazuh, conn === "live")}
+                    view={wazuhView(overview?.wazuh, conn === "live" && !overviewStale)}
                     status={overview?.wazuh}
                     dirty={dirtyIds.has("wazuh")}
                   />

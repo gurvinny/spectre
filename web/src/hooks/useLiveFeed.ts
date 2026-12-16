@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { api, wsUrl } from "@/lib/api";
 import { mergeThreats } from "@/lib/threats";
+import { overviewFresh } from "@/lib/wazuh";
 import type { Frame, Threat, Overview, WsMessage } from "@/lib/types";
 
 const MAX_FRAMES = 500;
@@ -24,6 +25,10 @@ export function useLiveFeed(enabled = true) {
   const [threats, setThreats] = useState<Threat[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [fps, setFps] = useState(0);
+  // When an overview last arrived; the poll marks it stale after three misses,
+  // since a hung sensor or an expired session leaves the socket open.
+  const overviewAt = useRef<number | null>(null);
+  const [overviewStale, setOverviewStale] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const paused = useRef(false);
@@ -54,6 +59,8 @@ export function useLiveFeed(enabled = true) {
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data) as WsMessage;
         if (msg.type === "snapshot") {
+          overviewAt.current = Date.now();
+          setOverviewStale(false);
           setOverview(msg.overview);
           setFps(msg.overview.fps);
           return;
@@ -79,8 +86,11 @@ export function useLiveFeed(enabled = true) {
     // The WS snapshot only fires on connect; poll the aggregate overview so
     // counts, channel histogram and sensor state stay fresh app-wide.
     const poll = setInterval(async () => {
+      setOverviewStale(!overviewFresh(overviewAt.current, Date.now()));
       try {
         setOverview(await api.get<Overview>("/api/overview"));
+        overviewAt.current = Date.now();
+        setOverviewStale(false);
       } catch {
         /* transient — the WS status already reflects link health */
       }
@@ -94,5 +104,5 @@ export function useLiveFeed(enabled = true) {
     };
   }, [enabled]);
 
-  return { conn, frames, threats, overview, fps, setPaused };
+  return { conn, frames, threats, overview, overviewStale, fps, setPaused };
 }

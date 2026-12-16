@@ -70,7 +70,7 @@ const WAZUH_TINT: Record<WazuhView, string> = {
  * sensor's forwarding state and leads to Settings > Wazuh.
  */
 function StatusCapsule({ phone = false }: { phone?: boolean }) {
-  const { conn, overview } = useLive();
+  const { conn, overview, overviewStale } = useLive();
   const pathname = usePathname();
   const live = conn === "live";
   const label = live ? "ARMED" : conn === "connecting" ? "LINKING" : "LINK DOWN";
@@ -80,7 +80,7 @@ function StatusCapsule({ phone = false }: { phone?: boolean }) {
       ? "bg-warning-soft text-warning"
       : "bg-high-soft text-critical";
   const status = overview?.wazuh;
-  const view = wazuhView(status, live);
+  const view = wazuhView(status, live && !overviewStale);
   const text = capsuleText(view, phone);
   return (
     <span className="inline-flex items-stretch h-7 font-mono text-xs font-medium whitespace-nowrap">
@@ -125,7 +125,7 @@ function DesktopHeader() {
       <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0 flex items-center">
         <SpectreLockup height={32} />
       </Link>
-      <nav aria-label="Primary" className="flex items-center gap-1 min-w-0">
+      <nav aria-label="Primary" className="flex items-center gap-1 shrink-0">
         {DESKTOP_NAV.map(({ href, label }) => {
           const active = isActive(pathname, href);
           return (

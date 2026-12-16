@@ -3,7 +3,7 @@
 export const TARGET = "src/lib/wazuh.ts";
 export const TESTS = "src/lib/wazuh.test.ts";
 export const MUTATIONS = [
-  ["link-live-ignored", "  if (!linkLive || !s) return \"unknown\";", "  if (!s) return \"unknown\";",
+  ["link-live-ignored", "  if (!fresh || !s ", "  if (!s ",
    "wazuhView is unknown whenever the link is not live"],
   ["phone-ok-gets-a-word", "    if (QUIET.has(v)) return \"\";\n", "",
    "capsule text by view on desktop and phone"],
@@ -22,4 +22,10 @@ export const MUTATIONS = [
    "off text by reason"],
   ["never-sent-shows-age", "ageS == null ? \"never\"", "ageS === undefined ? \"never\"",
    "last sent text"],
+  ["stale-overview-trusted", "  return lastOkMs != null && nowMs - lastOkMs <= OVERVIEW_STALE_MS;",
+   "  return lastOkMs != null;", "an overview is fresh for three polls, then stale"],
+  ["stale-boundary-exclusive", "nowMs - lastOkMs <= OVERVIEW_STALE_MS", "nowMs - lastOkMs < OVERVIEW_STALE_MS",
+   "an overview is fresh for three polls, then stale"],
+  ["missing-state-passed-through", " || !STATES.has(s.state)) return \"unknown\";", ") return \"unknown\";",
+   "a sensor that sends no state reads as unknown, not a crash"],
 ];

@@ -15,9 +15,23 @@ export const WAZUH_WORD: Record<WazuhView, string> = {
   ok: "Sending", stale: "Stale", error: "Error", off: "Off", waiting: "Starting", unknown: "Unknown",
 };
 
-export function wazuhView(s: WazuhStatus | null | undefined, linkLive: boolean): WazuhView {
-  if (!linkLive || !s) return "unknown";
+const STATES: ReadonlySet<string> = new Set(["ok", "stale", "error", "off", "waiting"]);
+
+/**
+ * `fresh` is false when the console cannot trust its copy: the stream is down,
+ * or the overview poll has not succeeded lately (sensor hung, session expired).
+ * A sensor older than this console sends no state: unknown, not a crash.
+ */
+export function wazuhView(s: WazuhStatus | null | undefined, fresh: boolean): WazuhView {
+  if (!fresh || !s || !STATES.has(s.state)) return "unknown";
   return s.state;
+}
+
+/** The overview is polled every 4 s; three missed polls and it is stale. */
+export const OVERVIEW_STALE_MS = 12_000;
+
+export function overviewFresh(lastOkMs: number | null, nowMs: number): boolean {
+  return lastOkMs != null && nowMs - lastOkMs <= OVERVIEW_STALE_MS;
 }
 
 /** Healthy or not-yet-known states stay quiet; a problem names itself. */

@@ -66,6 +66,29 @@ test("the narrow header fits at 320px", async ({ page, context }) => {
   await putSettings(context.request, { wazuh_enabled: false });
 });
 
+test("the narrow header fits at 320px while the link is down or relinking", async ({ page }) => {
+  // No stream: the link pill cycles LINK DOWN and LINKING, its widest labels.
+  await page.routeWebSocket(/\/ws/, (ws) => ws.close());
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const header = page.locator("header", { has: page.getByRole("button", { name: "Search" }) });
+  const seen = new Set<string>();
+  for (let i = 0; i < 20; i += 1) {
+    const r = await header.evaluate((h) => {
+      const box = h.getBoundingClientRect();
+      return {
+        label: h.querySelector("[role=status]")?.textContent ?? "",
+        spill: [...h.querySelectorAll("a,button,[role=status]")].some(
+          (el) => el.getBoundingClientRect().right > box.right + 0.5),
+      };
+    });
+    seen.add(r.label);
+    expect(r.spill, `a header control spills past the viewport while "${r.label}"`).toBe(false);
+    await page.waitForTimeout(250);
+  }
+  expect([...seen].some((l) => /DOWN/.test(l)), `saw ${[...seen]}`).toBe(true);
+});
+
 test("the menu drawer traps focus, closes on Esc and hands focus back", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

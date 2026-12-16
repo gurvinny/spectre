@@ -25,6 +25,8 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.afterEach(async ({ context }) => {
+  // A test may have ended the session; sign in again before restoring.
+  await context.request.post(`${SENSOR_API}/api/login`, { data: { password: PASSWORD } });
   await putSettings(context.request, { wazuh_enabled: false });
 });
 
@@ -76,4 +78,34 @@ test("capsule reads ERROR when the target refuses", async ({ page, context }) =>
   await pill.click();
   await expect(page).toHaveURL(/\/settings#wazuh$/);
   await expect(page.getByTestId("wazuh-status")).toContainText("Error");
+});
+
+test("capsule reads unknown when the session ends while the page stays open", async ({ page, context }) => {
+  await putSettings(context.request, { wazuh_enabled: false });
+  await page.goto("/");
+  const pill = page.getByTestId("wazuh-pill").filter({ visible: true });
+  await expect(pill).toHaveAccessibleName("Wazuh forwarding: off");
+  // The socket stays open, but every overview poll now gets 401.
+  await context.request.post(`${SENSOR_API}/api/logout`);
+  await expect(pill).toHaveAccessibleName("Wazuh forwarding: unknown", SEND_WAIT);
+  await pill.hover();
+  await expect(page.getByTestId("wazuh-tooltip").filter({ visible: true })).toContainText("Unknown while the link is down");
+});
+
+test("the desktop header keeps every nav label whole with Wazuh in error", async ({ page, context }) => {
+  await wazuhToClosedPort(context.request);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const pill = page.getByTestId("wazuh-pill").filter({ visible: true });
+  await expect(pill).toHaveAccessibleName("Wazuh forwarding: error", SEND_WAIT);
+  const clipped = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Primary"]');
+    const capsule = document.querySelector('[data-testid="wazuh-pill"]')?.parentElement;
+    if (!nav || !capsule) return ["header parts missing"];
+    const capLeft = capsule.getBoundingClientRect().left;
+    return [...nav.querySelectorAll("a")]
+      .filter((a) => a.scrollWidth > a.clientWidth + 0.5 || a.getBoundingClientRect().right > capLeft + 0.5)
+      .map((a) => a.textContent);
+  });
+  expect(clipped, "nav labels cut off or under the capsule").toEqual([]);
 });

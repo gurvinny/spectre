@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { WazuhStatus } from "@/lib/types";
 import {
-  WAZUH_WORD, capsuleText, lastSentText, offText, ringLevel, wazuhErrorText, wazuhRows, wazuhView,
+  OVERVIEW_STALE_MS, WAZUH_WORD, capsuleText, lastSentText, offText, overviewFresh, ringLevel,
+  wazuhErrorText, wazuhRows, wazuhView,
   type WazuhState, type WazuhView,
 } from "@/lib/wazuh";
 
@@ -82,4 +83,21 @@ test("ring level follows state", () => {
   assert.equal(ringLevel(status({ state: "error" })), "alert");
   assert.equal(ringLevel(status({ state: "off" })), "quiet");
   assert.equal(ringLevel(status({ state: "waiting" })), "quiet");
+});
+
+test("an overview is fresh for three polls, then stale", () => {
+  const now = 1_000_000;
+  assert.equal(OVERVIEW_STALE_MS, 12_000);
+  assert.equal(overviewFresh(null, now), false, "never loaded");
+  assert.equal(overviewFresh(now - 12_000, now), true);
+  assert.equal(overviewFresh(now - 12_001, now), false);
+});
+
+test("a sensor that sends no state reads as unknown, not a crash", () => {
+  const old = { ...status() } as Partial<WazuhStatus>;
+  delete old.state;
+  const v = wazuhView(old as WazuhStatus, true);
+  assert.equal(v, "unknown");
+  assert.equal(capsuleText(v, false), "WAZUH");
+  assert.equal(wazuhView(status({ state: "bogus" as WazuhState }), true), "unknown");
 });
