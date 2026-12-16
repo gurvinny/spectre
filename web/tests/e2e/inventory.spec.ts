@@ -230,3 +230,29 @@ test("global search with two MACs offers Open all and lands on Inventory with th
   await expect(page.getByRole("textbox", { name: /Filter by MAC or SSID/ })).toHaveValue(`${a} ${b}`);
   await expect.poll(async () => (await column(page, 0)).length).toBe(2);
 });
+
+test("phone tap targets are at least 44 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const devs = await apiRows(page, "/api/devices?scope=all");
+  const aps = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
+  const deviceOnly = devs.map((d) => String(d.mac)).filter((m) => !aps.has(m)).slice(0, 2);
+  expect(deviceOnly.length).toBe(2);
+  await page.goto(`/inventory?scope=all&sort=rssi_desc&band=5&q=${encodeURIComponent(deviceOnly.join(" "))}`);
+  const targets = [
+    page.getByRole("button", { name: "Remove 5 GHz" }),
+    page.getByRole("button", { name: "Remove Strongest signal" }),
+    page.getByRole("button", { name: /^Sort and filter/ }),
+    page.getByRole("button", { name: /are devices →/ }),
+  ];
+  for (const t of targets) {
+    const box = await t.boundingBox();
+    expect(box, String(t)).not.toBeNull();
+    expect(Math.min(box!.width, box!.height), String(t)).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  for (const name of ["Reset", "Done"]) {
+    const box = await sheet.getByRole("button", { name }).boundingBox();
+    expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(44);
+  }
+});

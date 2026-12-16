@@ -28,7 +28,7 @@ export function CoverageLine({
         <button
           type="button"
           onClick={onOtherTab}
-          className="text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary min-h-9 sm:min-h-0"
+          className="text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary min-h-11 sm:min-h-0"
         >
           {otherTabText(coverage.other_tab.length, otherTab)}
         </button>

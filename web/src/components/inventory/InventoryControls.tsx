@@ -233,7 +233,7 @@ function SortFilterButton({
         aria-haspopup="dialog"
         aria-label={active > 0 ? `Sort and filter, ${active} active` : "Sort and filter"}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 min-h-9 px-3 rounded-[var(--spectre-control-radius)] border border-line text-ui font-medium text-muted hover:text-text hover:bg-field whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
+        className="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-9 sm:min-w-0 px-3 rounded-[var(--spectre-control-radius)] border border-line text-ui font-medium text-muted hover:text-text hover:bg-field whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
       >
         <SlidersHorizontal size={14} aria-hidden="true" />
         <span className="max-sm:sr-only">Sort &amp; filter</span>
@@ -277,14 +277,14 @@ function SortFilterButton({
 
 function RemovableChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 h-9 sm:h-7 pl-2.5 pr-1 rounded-full border border-primary/40 bg-primary-soft text-primary text-xs font-medium">
+    <span className="inline-flex items-center gap-1 h-11 sm:h-7 pl-3 sm:pl-2.5 pr-0 sm:pr-1 rounded-full border border-primary/40 bg-primary-soft text-primary text-xs font-medium">
       <Check size={12} aria-hidden="true" />
       {label}
       <button
         type="button"
         aria-label={`Remove ${label}`}
         onClick={onRemove}
-        className="h-8 w-8 sm:h-6 sm:w-6 inline-grid place-items-center rounded-full hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+        className="h-11 w-11 sm:h-6 sm:w-6 inline-grid place-items-center rounded-full hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <X size={12} aria-hidden="true" />
       </button>
