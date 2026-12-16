@@ -10,7 +10,8 @@ release names the firmware it ships.
 - Inventory gets a Sort & filter control: sort by last seen, strongest or weakest signal, or most beacons
   (access points), and filter by band and by Trusted only (access points) or Muted only (devices). On a
   phone it opens as a bottom sheet. Each active choice shows as a removable chip.
-- Inventory search takes a pasted list of MACs (commas, spaces or one per line, colon or dash form) and
+- Inventory search takes a pasted list of MACs (commas, spaces or one per line, colon or dash form, and
+  MACs quoted, bracketed or labelled as in JSON, CSV or `src=` log lines) and
   shows one row per MAC, with "N of M matched" and the MACs it did not find. A MAC that belongs on the
   other tab gets a link there.
 - The whole Inventory view (tab, scope, search, sort, filters) lives in the URL, so a link reproduces it
@@ -19,9 +20,9 @@ release names the firmware it ships.
 - The header search box grows into the free space, so its full label shows instead of being cut off.
 
 ### Sensor
-- `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied before
-  the row limit, so a filtered or MAC-list view is complete however large the inventory is. Responses add
-  `capped` and, for a list of 2+ MACs, `coverage`.
+- `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied in SQL
+  before the row limit, so unrelated rows no longer crowd matches out. Responses add `capped` (the limit
+  was hit) and, for a list of 2+ MACs, `coverage`. A MAC list is read up to its first 64 MACs.
 - `/api/search` returns the MACs it parsed (`macs`) alongside `results`.
 
 ### Fixed
