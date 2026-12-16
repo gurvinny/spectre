@@ -50,6 +50,8 @@ jobs:
           SPECTRE_DB: ${{ runner.temp }}/spectre-ci.db
           API_PORT: "8100"
           WAZUH_ENABLED: "false"
+          # The Wazuh capsule e2e needs a send every few seconds, not every minute.
+          SUMMARY_INTERVAL_SECONDS: "5"
           LOG_LEVEL: WARNING
           # The simulator's boards take commands, so the control path is
           # exercised end to end. Real deployments default to off.

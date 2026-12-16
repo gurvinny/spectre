@@ -3,7 +3,8 @@
  * Author: gurvinny
  */
 import { PNG } from "pngjs";
-import type { Page, Locator } from "@playwright/test";
+import dgram from "node:dgram";
+import type { APIRequestContext, Page, Locator } from "@playwright/test";
 
 export type PageFaults = {
   consoleErrors: string[];
@@ -115,4 +116,43 @@ export async function measureCanvas(canvas: Locator): Promise<CanvasStats> {
     distinctColors: seen.size,
     nonBlankRatio: total ? nonBlank / total : 0,
   };
+}
+
+/* ── Wazuh forwarding: real UDP targets on loopback for the capsule tests ── */
+
+export const SENSOR_API = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8100";
+
+/** Save sensor settings through the API (the context carries the session). */
+export async function putSettings(request: APIRequestContext, body: Record<string, unknown>): Promise<void> {
+  const res = await request.put(`${SENSOR_API}/api/settings`, { data: body });
+  if (!res.ok()) throw new Error(`PUT /api/settings ${res.status()}`);
+}
+
+/** A loopback UDP port nothing listens on: the kernel answers ICMP port unreachable. */
+export async function closedUdpPort(): Promise<number> {
+  const sock = dgram.createSocket("udp4");
+  await new Promise<void>((done) => sock.bind(0, "127.0.0.1", done));
+  const { port } = sock.address();
+  await new Promise<void>((done) => sock.close(done));
+  return port;
+}
+
+/** A loopback UDP listener that counts the frames it receives. */
+export async function udpListener(): Promise<{ port: number; received: () => number; close: () => Promise<void> }> {
+  const sock = dgram.createSocket("udp4");
+  let n = 0;
+  sock.on("message", () => { n += 1; });
+  await new Promise<void>((done) => sock.bind(0, "127.0.0.1", done));
+  return {
+    port: sock.address().port,
+    received: () => n,
+    close: () => new Promise<void>((done) => sock.close(done)),
+  };
+}
+
+/** Point the sensor at a closed port; the capsule turns to error after ~2 sends. */
+export async function wazuhToClosedPort(request: APIRequestContext): Promise<void> {
+  await putSettings(request, {
+    wazuh_enabled: true, wazuh_host: "127.0.0.1", wazuh_port: await closedUdpPort(), wazuh_proto: "udp",
+  });
 }

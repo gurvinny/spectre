@@ -4,6 +4,7 @@
  * Author: gurvinny
  */
 import { test, expect, type Page } from "@playwright/test";
+import { putSettings, wazuhToClosedPort } from "./helpers";
 
 const PASSWORD = "ci-browser-qa-password";
 
@@ -45,9 +46,12 @@ test("a retired skin id loads as Dark on a pure black canvas", async ({ page }) 
   expect(bg).toBe("rgb(0, 0, 0)");
 });
 
-test("the narrow header fits at 320px", async ({ page }) => {
+test("the narrow header fits at 320px", async ({ page, context }) => {
+  // The widest Wazuh state: forwarding to a target that refuses.
+  await wazuhToClosedPort(context.request);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
+  await expect(page.getByTestId("wazuh-pill").filter({ visible: true })).toHaveAccessibleName("Wazuh forwarding: error", { timeout: 30_000 });
   const header = page.locator("header", { has: page.getByRole("button", { name: "Search" }) });
   await expect(header).toBeVisible();
   const overflow = await header.evaluate((h) => {
@@ -58,6 +62,8 @@ test("the narrow header fits at 320px", async ({ page }) => {
   });
   expect(overflow, "a header control spills past the viewport").toBe(false);
   await expect(header.getByRole("status"), "the link state stays visible").toBeVisible();
+  await expect(page.getByTestId("wazuh-pill").filter({ visible: true }), "the Wazuh state stays visible").toBeVisible();
+  await putSettings(context.request, { wazuh_enabled: false });
 });
 
 test("the menu drawer traps focus, closes on Esc and hands focus back", async ({ page }) => {
