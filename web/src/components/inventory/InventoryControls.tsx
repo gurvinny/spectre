@@ -187,6 +187,46 @@ function SortFilterButton({
     };
   }, [open]);
 
+  // The phone sheet is modal: focus moves in on open and Tab / Shift+Tab wrap inside it.
+  useEffect(() => {
+    if (!open || !phone) return;
+    const el = sheet.current;
+    if (!el) return;
+    const stops = () =>
+      Array.from(el.querySelectorAll<HTMLElement>("input:not([disabled]), button:not([disabled])")).filter(
+        (n) => !(n instanceof HTMLInputElement && n.type === "radio" && !n.checked),
+      );
+    (el.querySelector<HTMLElement>("input[type=radio]:checked") ?? stops()[0])?.focus();
+    let last: Element | null = document.activeElement;
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Element;
+      // Closing hands focus back to the trigger; let it.
+      if (trigger.current?.contains(t)) return;
+      if (el.contains(t)) {
+        last = t;
+        return;
+      }
+      // Focus left the sheet: wrap to the far end, in the direction it was going.
+      const s = stops();
+      (last === s[s.length - 1] ? s[0] : s[s.length - 1])?.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const s = stops();
+      const edge = e.shiftKey ? s[0] : s[s.length - 1];
+      if (document.activeElement === edge) {
+        e.preventDefault();
+        (e.shiftKey ? s[s.length - 1] : s[0])?.focus();
+      }
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, phone]);
+
   // Separate radio group names for the popover and the sheet, so the two never share a group.
   const panel = (where: "pop" | "sheet") => (
     <>

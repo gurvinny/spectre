@@ -43,6 +43,10 @@ export default function InventoryPage() {
   );
 }
 
+// One empty list for "not loaded yet": a fresh [] each render would read as new data
+// to the tables and drop an optimistic Trust or Mute click.
+const NONE: never[] = [];
+
 function Inventory() {
   const params = useSearchParams();
   const router = useRouter();
@@ -57,18 +61,25 @@ function Inventory() {
     if (pending === null) ours.current.clear();
   }, [pending]);
   const state = pending ?? fromUrl;
+  // Two writes in one tick (before a re-render) must build on each other, not on the
+  // same render's state.
+  const latest = useRef(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
 
   const write = useCallback(
     (patch: Partial<InvState>) => {
-      const next = { ...state, ...patch };
+      const next = { ...latest.current, ...patch };
       if (next.tab === "devices" && next.sort === "beacons") next.sort = "recent";
+      latest.current = next;
       const qs = toInventoryParams(next);
       ours.current.add(qs);
       setPending(next);
       // replace, not push: a filter change or keystroke is not a step for the back button.
       router.replace(pathname + qs, { scroll: false });
     },
-    [state, router, pathname],
+    [router, pathname],
   );
 
   // The box updates on every keystroke; the URL (and so the query) follows after a pause.
@@ -145,15 +156,15 @@ function Inventory() {
 
       {state.tab === "aps" ? (
         <APTable
-          data={apData?.access_points ?? []}
+          data={apData?.access_points ?? NONE}
           refresh={refreshAps}
           controls={controls}
           empty={<EmptyState filtersActive={filtersActive} searching={!!state.q} onReset={reset} kind="aps" />}
         />
       ) : (
         <DeviceTable
-          data={devData?.devices ?? []}
-          muted={mutedData?.muted_devices ?? []}
+          data={devData?.devices ?? NONE}
+          muted={mutedData?.muted_devices ?? NONE}
           refreshMuted={() => {
             refreshMuted();
             refreshDevs();

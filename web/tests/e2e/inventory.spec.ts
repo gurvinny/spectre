@@ -48,6 +48,9 @@ async function column(page: Page, index: number): Promise<string[]> {
   );
 }
 
+/** The MAC at the start of a cell; badges such as RND follow it with no space. */
+const macOf = (cell: string) => cell.match(/^[0-9A-F]{2}(?::[0-9A-F]{2}){5}/)?.[0] ?? cell;
+
 const rssi = (cells: string[]) => cells.map((c) => parseInt(c, 10));
 
 async function openPanel(page: Page) {
@@ -130,7 +133,7 @@ test("muted only on Devices", async ({ page }) => {
     const panel = await openPanel(page);
     await panel.getByRole("checkbox", { name: "Muted only" }).check();
     await expect(page).toHaveURL(/[?&]muted=1/);
-    await expect.poll(async () => (await column(page, 0)).map((c) => c.split(/\s/)[0])).toEqual([mac]);
+    await expect.poll(async () => (await column(page, 0)).map(macOf)).toEqual([mac]);
   } finally {
     await page.request.delete(`${API}/api/muted-devices/${encodeURIComponent(mac)}`);
   }
@@ -191,7 +194,7 @@ test("a slow reply for an earlier search never replaces the latest one", async (
   await page.waitForURL((u) => u.search.includes(encodeURIComponent(second)));
   // After the held reply arrives, and before the next 5 s poll could repair it.
   await page.waitForTimeout(2500);
-  expect((await column(page, 0)).map((c) => c.split(/\s/)[0])).toEqual([second]);
+  expect((await column(page, 0)).map(macOf)).toEqual([second]);
 });
 
 test("phone sort sheet sits above the tab bar and Done returns focus", async ({ page }) => {
@@ -254,5 +257,69 @@ test("phone tap targets are at least 44 px", async ({ page }) => {
   for (const name of ["Reset", "Done"]) {
     const box = await sheet.getByRole("button", { name }).boundingBox();
     expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("two filter changes in the same instant both stick", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/inventory?scope=all");
+  const panel = await openPanel(page);
+  const five = await panel.getByRole("radio", { name: "5 GHz" }).elementHandle();
+  const trusted = await panel.getByRole("checkbox", { name: "Trusted only" }).elementHandle();
+  await page.evaluate(([a, b]) => {
+    (a as HTMLElement).click();
+    (b as HTMLElement).click();
+  }, [five, trusted]);
+  await expect(page).toHaveURL(/[?&]band=5/);
+  await expect(page).toHaveURL(/[?&]trusted=1/);
+  await expect(panel.getByRole("radio", { name: "5 GHz" })).toBeChecked();
+});
+
+test("a mute click holds while the muted list is still loading", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The muted list never answers during the test, so the table only has its own click to go on.
+  let held = 0;
+  await page.route("**/api/muted-devices", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    held++;
+    await new Promise((r) => setTimeout(r, 120_000));
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/inventory?tab=devices&scope=all");
+  const first = page.locator("table.data-table:visible tbody tr").first();
+  const mac = macOf(await first.locator("td").first().innerText());
+  // Pinned by MAC: the poll may reorder rows.
+  const row = page.locator("table.data-table:visible tbody tr", { hasText: mac });
+  const button = row.getByRole("button", { name: /^Mute/ });
+  try {
+    await button.click();
+    // Every sample across a device poll (5 s) reads Muted: no flip back, not even for a beat.
+    const seen: string[] = [];
+    for (let i = 0; i < 14; i++) {
+      seen.push(await button.innerText());
+      await page.waitForTimeout(500);
+    }
+    expect(held, "the muted list was held back").toBeGreaterThan(0);
+    expect(seen).toEqual(Array(14).fill("Muted"));
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.request.delete(`${API}/api/muted-devices/${encodeURIComponent(mac)}`);
+  }
+});
+
+test("phone sort sheet takes focus and keeps it inside", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory?scope=all");
+  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  const inside = () => sheet.evaluate((el) => el.contains(document.activeElement));
+  await expect.poll(inside).toBe(true);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    expect(await inside(), `after Tab ${i + 1}`).toBe(true);
+  }
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await inside(), `after Shift+Tab ${i + 1}`).toBe(true);
   }
 });
