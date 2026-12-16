@@ -25,9 +25,20 @@ class TestParse(unittest.TestCase):
         self.assertEqual(q.macs, tuple(f"aabbccddee0{i}" for i in range(1, 8)))
         self.assertEqual(q.text, ())
         self.assertEqual(parse_query('"aa:bb:cc"').macs, ("aabbcc",))
+        # Dotted and hyphenated labels, as tshark fields and log keys write them.
+        self.assertEqual(parse_query("wlan.sa=aa:bb:cc:dd:ee:08 mac-address:AA-BB-CC-DD-EE-09").macs,
+                         ("aabbccddee08", "aabbccddee09"))
         # Hex inside a longer word is not pulled out as a MAC.
         self.assertEqual(parse_query("x0aa:bb:cc:dd:ee:ff").macs, ())
         self.assertEqual(parse_query("aa:bb:cc:dd:ee:ff:00").macs, ())
+
+    def test_long_label_like_token_is_linear(self):
+        # A long token with no ':' or '=' must not backtrack quadratically (CodeQL py/polynomial-redos).
+        import time
+        for tok in ("_" * 20000, "g" * 20000 + "x", "_" * 20000 + ":"):
+            start = time.perf_counter()
+            parse_query(tok)
+            self.assertLess(time.perf_counter() - start, 0.2, tok[:8])
 
     def test_partial_macs_are_macs(self):
         self.assertEqual(parse_query("aa:bb:cc").macs, ("aabbcc",))

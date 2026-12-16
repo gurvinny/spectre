@@ -24,8 +24,10 @@ _WORD = re.compile(r"[a-z0-9]+")
 # Pasted from JSON, CSV or logs, a MAC arrives quoted, bracketed or labelled:
 # "aa:bb:..", (aa:bb:..), src=aa:bb:.., MAC:aa:bb:.., "mac":"aa:bb:..".
 _WRAP = "\"'()[]{}<>"
-# A label must hold a non-hex letter, so "aa:bb:.." is never read as label "aa".
-_LABEL = re.compile(r"^[a-z0-9_\"']*[g-z_][a-z0-9_\"']*[:=][\"']?(.+)$")
+# A label ("mac", src, wlan.sa, "bssid") must hold a non-hex letter, so
+# "aa:bb:.." is never read as label "aa". Found by one split, not a
+# backtracking regex: a long token must cost linear time.
+_NON_HEX = re.compile(r"[g-z_]")
 _FULL_MAC = re.compile(r"^(?:[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|[0-9a-f]{12})$")
 
 
@@ -34,8 +36,10 @@ def _mac_term(tok: str) -> Optional[str]:
     MACs; a labelled one must be a full MAC."""
     t = tok.strip(_WRAP)
     if not _MAC.match(t):
-        m = _LABEL.match(t)
-        t = m.group(1).strip(_WRAP) if m else ""
+        cut = min((i for i in (t.find(":"), t.find("=")) if i > 0), default=-1)
+        label, rest = (t[:cut], t[cut + 1:]) if cut > 0 else ("", "")
+        ok = _NON_HEX.search(label)
+        t = rest.strip(_WRAP) if ok else ""
         if not _FULL_MAC.match(t):
             return None
     return t.replace(":", "").replace("-", "")
