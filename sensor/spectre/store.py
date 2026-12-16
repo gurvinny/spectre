@@ -66,6 +66,21 @@ def _norm_sql(col: str) -> str:
     return f"lower(replace(replace({col},':',''),'-',''))"
 
 
+def _key_forms(mac: str) -> list[str]:
+    """A full 12-hex MAC term as it may be stored: keys are uppercase, in the
+    separator form the radio sent. Matching these hits the primary key."""
+    u = mac.upper()
+    pairs = [u[i:i + 2] for i in range(0, 12, 2)]
+    return [":".join(pairs), "-".join(pairs), u]
+
+
+def _split_macs(macs: Iterable[str]) -> tuple[list[str], list[str]]:
+    """(full MACs, partial MACs). A full MAC is an exact key lookup; a partial
+    one is a contains match, one pass over the table."""
+    full = [m for m in macs if len(m) == 12]
+    return full, [m for m in macs if len(m) != 12]
+
+
 def _like_escape(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -453,7 +468,12 @@ class Store:
         if q is not None and (q.macs or q.text):
             # (any MAC term) OR (all text terms)
             ors: list[str] = []
-            for m in q.macs:
+            full, partial = _split_macs(q.macs)
+            if full:
+                forms = [f for m in full for f in _key_forms(m)]
+                ors.append(f"{key} IN ({','.join('?' * len(forms))})")
+                args.extend(forms)
+            for m in partial:
                 ors.append(f"{_norm_sql(key)} LIKE ? ESCAPE '\\'")
                 args.append(f"%{_like_escape(m)}%")
             if q.text:
@@ -520,13 +540,24 @@ class Store:
             return []
         table, key, _ssid = _INV[kind]
         base, base_args = self._inventory_where(kind, since, until, **filters)
-        exists, args = [], []
-        for m in macs:
-            where = base + [f"{_norm_sql(key)} LIKE ? ESCAPE '\\'"]
-            exists.append(f"EXISTS(SELECT 1 FROM {table} WHERE {' AND '.join(where)})")
-            args.extend(base_args + [f"%{_like_escape(m)}%"])
-        row = self._read().execute("SELECT " + ", ".join(exists), args).fetchone()
-        return [m for m, hit in zip(macs, tuple(row)) if not hit]
+        full, partial = _split_macs(macs)
+        hit: set[str] = set()
+        if full:
+            forms = [f for m in full for f in _key_forms(m)]
+            where = base + [f"{key} IN ({','.join('?' * len(forms))})"]
+            rows = self._read().execute(
+                f"SELECT {key} FROM {table} WHERE {' AND '.join(where)}",
+                base_args + forms).fetchall()
+            hit |= {r[0].lower().replace(":", "").replace("-", "") for r in rows}
+        if partial:
+            exists, args = [], []
+            for m in partial:
+                where = base + [f"{_norm_sql(key)} LIKE ? ESCAPE '\\'"]
+                exists.append(f"EXISTS(SELECT 1 FROM {table} WHERE {' AND '.join(where)})")
+                args.extend(base_args + [f"%{_like_escape(m)}%"])
+            row = self._read().execute("SELECT " + ", ".join(exists), args).fetchone()
+            hit |= {m for m, found in zip(partial, tuple(row)) if found}
+        return [m for m in macs if m not in hit]
 
     # ── Threats ────────────────────────────────────────────────────────
     def insert_threat(self, t: Threat, wazuh_sent: bool = False) -> int:

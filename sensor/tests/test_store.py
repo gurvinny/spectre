@@ -366,6 +366,61 @@ class TestInventoryQuery(StoreCase):
         self.assertEqual(act["missing"], ["00005e0053a3"])
 
 
+class TestInventoryCost(StoreCase):
+    """A pasted list of full MACs is answered by key lookups, not one pass over
+    the table per MAC: list and coverage poll every 5 s on large inventories."""
+
+    ROWS = 1200
+
+    def fill(self):
+        hexes = ["%02X:%02X" % (i // 256, i % 256) for i in range(self.ROWS)]
+        self.store.upsert_devices([device("02:00:00:00:" + h, 1000.0) for h in hexes])
+        self.store.upsert_aps([ap("02:00:00:01:" + h, 1000.0) for h in hexes])
+
+    def ops(self, fn):
+        conn, n = self.store._read(), [0]
+
+        def tick():
+            n[0] += 1
+            return 0
+        conn.set_progress_handler(tick, 100)
+        try:
+            fn()
+        finally:
+            conn.set_progress_handler(None, 100)
+        return n[0]
+
+    def test_full_mac_list_costs_less_than_one_scan(self):
+        self.fill()
+        full = parse_query(" ".join("0A:0B:0C:0D:%02X:%02X" % (i, i) for i in range(64)))
+        baseline = self.ops(lambda: self.store.list_devices(500, q=parse_query("0a:0b:0c")))
+        self.assertGreater(baseline, 50)  # a partial MAC really is one pass over the table
+        for name, fn in (
+                ("list devices", lambda: self.store.list_devices(500, q=full)),
+                ("list aps", lambda: self.store.list_aps(500, q=full)),
+                ("coverage devices", lambda: self.store.inventory_coverage("devices", full, None, None)),
+                ("coverage aps", lambda: self.store.inventory_coverage("aps", full, None, None))):
+            self.assertLess(self.ops(fn), baseline, name)
+
+    def test_every_stored_separator_form_matches_a_full_mac(self):
+        self.store.upsert_devices([device("0A-0B-0C-0D-0E-01", 1000.0),
+                                   device("0A0B0C0D0E02", 1000.0)])
+        q = parse_query("0a:0b:0c:0d:0e:01 0A-0B-0C-0D-0E-02 0a:0b:0c:0d:0e:03")
+        self.assertEqual({d["mac"] for d in self.store.list_devices(500, q=q)},
+                         {"0A-0B-0C-0D-0E-01", "0A0B0C0D0E02"})
+        self.assertEqual(self.store.inventory_coverage("devices", q, None, None)["missing"],
+                         ["0a0b0c0d0e03"])
+
+    def test_full_and_partial_terms_together(self):
+        self.store.upsert_devices([device("0A:0B:0C:0D:0E:01", 1000.0),
+                                   device("0A:0B:0C:FF:FF:FF", 1000.0)])
+        q = parse_query("0a:0b:0c:0d:0e:01 0a:0b:0c:ff 0a:0b:0c:0d:0e:09")
+        self.assertEqual({d["mac"] for d in self.store.list_devices(500, q=q)},
+                         {"0A:0B:0C:0D:0E:01", "0A:0B:0C:FF:FF:FF"})
+        self.assertEqual(self.store.inventory_coverage("devices", q, None, None)["missing"],
+                         ["0a0b0c0d0e09"])
+
+
 class TestSearch(StoreCase):
 
     def setUp(self):
