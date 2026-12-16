@@ -427,13 +427,15 @@ class Pipeline:
     def _prune_inventory_maps(self, dev_purge: float, ap_purge: float,
                               muted: set[str], report: dict) -> None:
         """Mirror a DB purge in the live maps (muted clients and known APs are
-        exempt). Runs on the loop."""
+        exempt; trust is read from the allowlist now, as the DB purge does, not
+        from the row's is_known, which is stale for an AP trusted while quiet).
+        Runs on the loop."""
         cut = now()
         for mac in [m for m, d in self._devices.items()
                     if cut - d["last_seen"] > dev_purge and m.upper() not in muted]:
             self._devices.pop(mac, None)
         for bssid in [b for b, a in self._aps.items()
-                      if cut - a["last_seen"] > ap_purge and not a.get("is_known")]:
+                      if cut - a["last_seen"] > ap_purge and b.upper() not in self._known_bssids]:
             self._aps.pop(bssid, None)
         if report["devices_purged"] or report["aps_purged"]:
             log.info("inventory prune %s", report)

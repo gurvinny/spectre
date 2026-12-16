@@ -98,6 +98,18 @@ class TestInventory(PipelineCase):
         self.assertEqual(set(self.pipe._devices), {DEV})
         self.assertEqual([d["mac"] for d in self.store.list_devices()], [DEV])
 
+    def test_prune_keeps_an_ap_trusted_after_it_went_quiet(self):
+        old = time.time() - 400 * 86400
+        for bssid in (AP, "00:00:5E:00:53:02"):
+            self.pipe.ingest(frame(old, type="BEACON", src=bssid, dst="FF:FF:FF:FF:FF:FF",
+                                   bssid=bssid, ssid="ExampleNet"))
+        self.pipe._flush_inventory()
+        # Trusted only now: its live-map row still says is_known 0.
+        self.store.add_known_network("ExampleNet", AP, None)
+        self.pipe.refresh_known_networks()
+        self.pipe._prune_inventory()
+        self.assertEqual(set(self.pipe._aps), {AP})
+        self.assertEqual([a["bssid"] for a in self.store.list_aps()], [AP])
 
 class TestThreats(PipelineCase):
 

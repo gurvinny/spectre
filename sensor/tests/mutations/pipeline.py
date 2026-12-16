@@ -3,6 +3,14 @@ TARGET = "spectre/pipeline.py"
 TESTS = "tests/test_pipeline.py"
 
 MUTATIONS = [
+    ("purge-reads-stale-is-known",
+     "ap_purge and b.upper() not in self._known_bssids]",
+     'ap_purge and not a.get("is_known")]',
+     "test_prune_keeps_an_ap_trusted_after_it_went_quiet"),
+    ("purge-ignores-trust",
+     "ap_purge and b.upper() not in self._known_bssids]",
+     "ap_purge]",
+     "test_prune_keeps_an_ap_trusted_after_it_went_quiet"),
     ("streamed-threat-has-no-id",
      '                pub["id"] = ids[i]\n', "                pass\n",
      "test_a_streamed_threat_carries_its_stored_id"),
