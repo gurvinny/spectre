@@ -1,0 +1,293 @@
+/**
+ * Inventory search, sort and filters. The search box fills the row and takes a
+ * pasted MAC list; one "Sort & filter" button opens a popover (a bottom sheet on
+ * phones) and carries a badge with the number of non-default choices, each of
+ * which also shows as a removable chip.
+ * Author: gurvinny
+ */
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, Search, SlidersHorizontal, X } from "lucide-react";
+import { Segmented } from "@/components/ui";
+import { activeFilterCount, pasteAsLine, type Band, type InvState, type Sort, type Tab } from "@/lib/inventoryQuery";
+import { cn } from "@/lib/utils";
+
+const SORT_LABEL: Record<Sort, string> = {
+  recent: "Last seen",
+  rssi_desc: "Strongest signal",
+  rssi_asc: "Weakest signal",
+  beacons: "Most beacons",
+};
+
+const BANDS: { value: Band; label: string }[] = [
+  { value: "all", label: "All bands" },
+  { value: "2.4", label: "2.4 GHz" },
+  { value: "5", label: "5 GHz" },
+];
+
+export const PLACEHOLDER: Record<Tab, string> = {
+  aps: "Filter by BSSID or SSID, or paste a list of MACs",
+  devices: "Filter by MAC or SSID, or paste a list of MACs",
+};
+
+function sortsFor(tab: Tab): Sort[] {
+  return tab === "aps" ? ["recent", "rssi_desc", "rssi_asc", "beacons"] : ["recent", "rssi_desc", "rssi_asc"];
+}
+
+export function InventoryControls({
+  state,
+  set,
+  q,
+  onQ,
+  summary,
+}: {
+  state: InvState;
+  set: (patch: Partial<InvState>) => void;
+  /** The live input value (the URL's `q` follows it after a debounce). */
+  q: string;
+  onQ: (q: string) => void;
+  summary: React.ReactNode;
+}) {
+  const tab = state.tab;
+  const flagKey = tab === "aps" ? "trusted" : "muted";
+  const flagOn = tab === "aps" ? state.trusted : state.muted;
+  const flagLabel = tab === "aps" ? "Trusted only" : "Muted only";
+  const active = activeFilterCount(state);
+  const reset = () => set({ sort: "recent", band: "all", [flagKey]: false });
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {summary}
+        <div className="w-full sm:w-auto sm:flex-1 sm:min-w-0 flex items-center justify-end gap-2">
+          <ListSearch value={q} onChange={onQ} placeholder={PLACEHOLDER[tab]} />
+          <SortFilterButton
+            tab={tab}
+            state={state}
+            set={set}
+            active={active}
+            flagOn={flagOn}
+            flagLabel={flagLabel}
+            onFlag={(on) => set({ [flagKey]: on })}
+            reset={reset}
+          />
+        </div>
+      </div>
+      {active > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active sort and filters">
+          {state.sort !== "recent" && (
+            <RemovableChip label={SORT_LABEL[state.sort]} onRemove={() => set({ sort: "recent" })} />
+          )}
+          {state.band !== "all" && (
+            <RemovableChip label={`${state.band} GHz`} onRemove={() => set({ band: "all" })} />
+          )}
+          {flagOn && <RemovableChip label={tab === "aps" ? "Trusted" : "Muted"} onRemove={() => set({ [flagKey]: false })} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ListSearch({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="flex-1 min-w-0 sm:min-w-72 sm:max-w-[40rem] flex items-center gap-2 bg-scope-panel border border-scope-line rounded-sm px-2.5 min-h-9">
+      <Search size={13} className="text-ink-mute shrink-0" aria-hidden="true" />
+      <input
+        value={value}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onPaste={(e) => {
+          const line = pasteAsLine(e.clipboardData.getData("text"));
+          if (line === null) return;
+          e.preventDefault();
+          const el = e.currentTarget;
+          const start = el.selectionStart ?? el.value.length;
+          const end = el.selectionEnd ?? el.value.length;
+          onChange(el.value.slice(0, start) + line + el.value.slice(end));
+        }}
+        className="flex-1 min-w-0 bg-transparent font-mono text-xs text-ink focus:outline-none"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => onChange("")}
+          className="shrink-0 h-7 w-7 -mr-1.5 inline-grid place-items-center text-ink-mute hover:text-text"
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      )}
+    </label>
+  );
+}
+
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const on = () => setPhone(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
+function SortFilterButton({
+  tab,
+  state,
+  set,
+  active,
+  flagOn,
+  flagLabel,
+  onFlag,
+  reset,
+}: {
+  tab: Tab;
+  state: InvState;
+  set: (patch: Partial<InvState>) => void;
+  active: number;
+  flagOn: boolean;
+  flagLabel: string;
+  onFlag: (on: boolean) => void;
+  reset: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  const wrap = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) trigger.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!wrap.current?.contains(t) && !sheet.current?.contains(t)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Separate radio group names for the popover and the sheet, so the two never share a group.
+  const panel = (where: "pop" | "sheet") => (
+    <>
+      <fieldset className="flex flex-col gap-0.5">
+        <legend className="text-xs font-medium text-muted mb-1">Sort by</legend>
+        {sortsFor(tab).map((s) => (
+          <label key={s} className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
+            <input
+              type="radio"
+              name={`${id}-sort-${where}`}
+              checked={state.sort === s}
+              onChange={() => set({ sort: s })}
+              className="accent-[var(--color-primary)]"
+            />
+            {SORT_LABEL[s]}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-muted">Band</span>
+        <Segmented label="Band" value={state.band} options={BANDS} onChange={(band) => set({ band })} />
+      </div>
+      <label className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
+        <input type="checkbox" checked={flagOn} onChange={(e) => onFlag(e.target.checked)} className="accent-[var(--color-primary)]" />
+        {flagLabel}
+      </label>
+      <div className="flex items-center justify-between pt-1 border-t border-line">
+        <button type="button" onClick={reset} className="text-ui text-muted hover:text-text min-h-11 sm:min-h-9 px-3 -ml-3">
+          Reset
+        </button>
+        <button type="button" onClick={() => close(true)} className="text-ui font-medium text-primary min-h-11 sm:min-h-9 px-3 -mr-3">
+          Done
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="relative shrink-0" ref={wrap}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={active > 0 ? `Sort and filter, ${active} active` : "Sort and filter"}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1.5 min-h-9 px-3 rounded-[var(--spectre-control-radius)] border border-line text-ui font-medium text-muted hover:text-text hover:bg-field whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <SlidersHorizontal size={14} aria-hidden="true" />
+        <span className="max-sm:sr-only">Sort &amp; filter</span>
+        {active > 0 && (
+          <span aria-hidden="true" className="ml-0.5 min-w-5 h-5 px-1 rounded-full bg-primary text-[11px] leading-5 text-center text-white">
+            {active}
+          </span>
+        )}
+      </button>
+      {open && !phone && (
+        <div
+          role="dialog"
+          aria-label="Sort and filter"
+          className="z-50 absolute right-0 top-full mt-2 w-72 rounded-lg border border-line bg-surface shadow-xl p-4 flex flex-col gap-4"
+        >
+          {panel("pop")}
+        </div>
+      )}
+      {open &&
+        phone &&
+        // Portalled: the .page-enter wrapper keeps a transform after its animation, which
+        // would make it the containing block for position: fixed and drop the sheet under the tab bar.
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[60] bg-black/50" aria-hidden="true" onMouseDown={() => close(true)} />
+            <div
+              ref={sheet}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sort and filter"
+              className="fixed inset-x-0 bottom-0 z-[61] rounded-t-xl border-t border-line bg-surface shadow-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col gap-4"
+            >
+              {panel("sheet")}
+            </div>
+          </>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+function RemovableChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1 h-9 sm:h-7 pl-2.5 pr-1 rounded-full border border-primary/40 bg-primary-soft text-primary text-xs font-medium">
+      <Check size={12} aria-hidden="true" />
+      {label}
+      <button
+        type="button"
+        aria-label={`Remove ${label}`}
+        onClick={onRemove}
+        className="h-8 w-8 sm:h-6 sm:w-6 inline-grid place-items-center rounded-full hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <X size={12} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}

@@ -2,29 +2,38 @@
  * Inventory — access points and client devices in one place. Access points carry
  * one-click evil-twin allowlisting (Trust); devices carry per-device anomaly muting
  * (Mute). A segmented control switches views; a scope control shows Active (recently
- * seen), Archived (aged out but retained) or All. Deep-linkable via ?tab/?scope/?q
- * so the global search can jump straight to a result. Author: gurvinny
+ * seen), Archived (aged out but retained) or All. Search, sort and filters run on
+ * the sensor, before its row limit, and the whole view lives in the URL
+ * (?tab&scope&q&sort&band&trusted&muted), so a link reproduces it exactly and the
+ * global search can jump straight to a result or a pasted MAC list. Author: gurvinny
  */
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Search, ShieldCheck, ShieldPlus, Bell, BellOff } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ShieldCheck, ShieldPlus, Bell, BellOff } from "lucide-react";
 import { usePoll } from "@/hooks/usePoll";
+import { useDebounce } from "@/hooks/useDebounce";
 import { api } from "@/lib/api";
 import { Panel, Pill, Empty, Screen, SectionHeader } from "@/components/ui";
+import { InventoryControls } from "@/components/inventory/InventoryControls";
+import { CoverageLine } from "@/components/inventory/CoverageLine";
 import { rssiColor, timeAgo, bandColor } from "@/lib/format";
-import type { AccessPoint, Device } from "@/lib/types";
+import {
+  activeFilterCount, apiPath, parseInventoryParams, toInventoryParams,
+  type InvState, type Scope, type Tab,
+} from "@/lib/inventoryQuery";
+import type { AccessPoint, AccessPointsResponse, Device, DevicesResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-type Tab = "aps" | "devices";
-type Scope = "active" | "archived" | "all";
 
 const SCOPES: { id: Scope; label: string }[] = [
   { id: "active", label: "Active" },
   { id: "archived", label: "Archived" },
   { id: "all", label: "All" },
 ];
+
+/** How long the search box waits after the last keystroke before it searches. */
+const SEARCH_DEBOUNCE_MS = 250;
 
 export default function InventoryPage() {
   return (
@@ -36,39 +45,82 @@ export default function InventoryPage() {
 
 function Inventory() {
   const params = useSearchParams();
-  const [tab, setTab] = useState<Tab>(params.get("tab") === "devices" ? "devices" : "aps");
-  const [scope, setScope] = useState<Scope>((params.get("scope") as Scope) || "active");
-  const initialQ = params.get("q") ?? "";
+  const router = useRouter();
+  const pathname = usePathname();
+  const state = useMemo(() => parseInventoryParams(new URLSearchParams(params.toString())), [params]);
 
-  const { data: apData, refresh: refreshAps } = usePoll<{ access_points: AccessPoint[] }>(
-    `/api/access-points?scope=${scope}`,
-    5000,
+  const write = useCallback(
+    (patch: Partial<InvState>) => {
+      const next = { ...state, ...patch };
+      if (next.tab === "devices" && next.sort === "beacons") next.sort = "recent";
+      // replace, not push: a filter change or keystroke is not a step for the back button.
+      router.replace(pathname + toInventoryParams(next), { scroll: false });
+    },
+    [state, router, pathname],
   );
-  const { data: devData } = usePoll<{ devices: Device[] }>(`/api/devices?scope=${scope}`, 5000);
+
+  // The box updates on every keystroke; the URL (and so the query) follows after a pause.
+  const [qInput, setQInput] = useState(state.q);
+  const debouncedQ = useDebounce(qInput, SEARCH_DEBOUNCE_MS);
+  const written = useRef(state.q);
+  useEffect(() => {
+    if (debouncedQ === state.q) return;
+    written.current = debouncedQ;
+    write({ q: debouncedQ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQ]);
+  useEffect(() => {
+    // A q we did not write (global search, back/forward, a pasted link) replaces the box.
+    if (state.q !== written.current) {
+      written.current = state.q;
+      setQInput(state.q);
+    }
+  }, [state.q]);
+
+  const { data: apData, refresh: refreshAps } = usePoll<AccessPointsResponse>(apiPath("aps", state), 5000);
+  const { data: devData, refresh: refreshDevs } = usePoll<DevicesResponse>(apiPath("devices", state), 5000);
   const { data: mutedData, refresh: refreshMuted } = usePoll<{ muted_devices: string[] }>(
     "/api/muted-devices",
     15000,
   );
 
-  const apCount = apData?.access_points.length ?? 0;
-  const devCount = devData?.devices.length ?? 0;
+  const count = (n: number | undefined, capped: boolean | undefined) => `${n ?? 0}${capped ? "+" : ""}`;
+  const apCount = count(apData?.access_points.length, apData?.capped);
+  const devCount = count(devData?.devices.length, devData?.capped);
+  const filtersActive = activeFilterCount(state) > 0;
+  const coverage = (state.tab === "aps" ? apData?.coverage : devData?.coverage) ?? null;
+  const otherTab: Tab = state.tab === "aps" ? "devices" : "aps";
+  const reset = () => write({ sort: "recent", band: "all", trusted: false, muted: false });
+
+  const setTab = (tab: Tab) => write({ tab });
+  const controls = (summary: React.ReactNode) => (
+    <>
+      <InventoryControls state={state} set={write} q={qInput} onQ={setQInput} summary={summary} />
+      {state.q && (
+        // Reserves the line while a search is set, so the table does not jump when coverage arrives.
+        <div className="min-h-5">
+          <CoverageLine coverage={coverage} filtersActive={filtersActive} otherTab={otherTab} onOtherTab={() => setTab(otherTab)} />
+        </div>
+      )}
+    </>
+  );
 
   return (
     <Screen>
       <SectionHeader title="Inventory" sub="Airspace assets" />
 
       <div className="flex items-center gap-2 flex-wrap">
-        <Seg active={tab === "aps"} onClick={() => setTab("aps")} label="Access points" count={apCount} />
-        <Seg active={tab === "devices"} onClick={() => setTab("devices")} label="Devices" count={devCount} />
+        <Seg active={state.tab === "aps"} onClick={() => setTab("aps")} label="Access points" count={apCount} />
+        <Seg active={state.tab === "devices"} onClick={() => setTab("devices")} label="Devices" count={devCount} />
         <div className="ml-auto flex items-center gap-1">
           {SCOPES.map((s) => (
             <button
               key={s.id}
-              onClick={() => setScope(s.id)}
-              aria-pressed={scope === s.id}
+              onClick={() => write({ scope: s.id })}
+              aria-pressed={state.scope === s.id}
               className={cn(
                 "h-8 px-3 rounded-[var(--spectre-control-radius)] text-ui font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
-                scope === s.id
+                state.scope === s.id
                   ? "bg-primary-soft text-primary"
                   : "text-muted hover:text-text hover:bg-field",
               )}
@@ -79,18 +131,48 @@ function Inventory() {
         </div>
       </div>
 
-      {tab === "aps" ? (
-        <APTable data={apData?.access_points ?? []} refresh={refreshAps} initialQ={initialQ} />
+      {state.tab === "aps" ? (
+        <APTable
+          data={apData?.access_points ?? []}
+          refresh={refreshAps}
+          controls={controls}
+          empty={<EmptyState filtersActive={filtersActive} searching={!!state.q} onReset={reset} kind="aps" />}
+        />
       ) : (
         <DeviceTable
           data={devData?.devices ?? []}
           muted={mutedData?.muted_devices ?? []}
-          refreshMuted={refreshMuted}
-          initialQ={initialQ}
+          refreshMuted={() => {
+            refreshMuted();
+            refreshDevs();
+          }}
+          controls={controls}
+          empty={<EmptyState filtersActive={filtersActive} searching={!!state.q} onReset={reset} kind="devices" />}
         />
       )}
     </Screen>
   );
+}
+
+function EmptyState({ filtersActive, searching, onReset, kind }: { filtersActive: boolean; searching: boolean; onReset: () => void; kind: Tab }) {
+  if (filtersActive) {
+    return (
+      <Empty>
+        <span className="inline-flex flex-wrap items-center justify-center gap-3">
+          Nothing matches these filters
+          <button
+            type="button"
+            onClick={onReset}
+            className="min-h-9 px-3 rounded-[var(--spectre-control-radius)] border border-line text-ui font-medium text-muted hover:text-text hover:bg-field"
+          >
+            Reset
+          </button>
+        </span>
+      </Empty>
+    );
+  }
+  if (searching) return <Empty>Nothing matches this search.</Empty>;
+  return <Empty>{kind === "aps" ? "No access points in this scope." : "No client devices in this scope."}</Empty>;
 }
 
 function Seg({
@@ -102,7 +184,7 @@ function Seg({
   active: boolean;
   onClick: () => void;
   label: string;
-  count: number;
+  count: string;
 }) {
   return (
     <button
@@ -121,31 +203,22 @@ function Seg({
   );
 }
 
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return (
-    <label className="w-full sm:w-auto sm:ml-auto flex items-center gap-2 bg-scope-panel border border-scope-line rounded-sm px-2.5 py-1.5">
-      <Search size={13} className="text-ink-mute" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="bg-transparent font-mono text-xs text-ink w-44 focus:outline-none"
-      />
-    </label>
-  );
-}
-
 /* ── access points (evil-twin allowlist) ── */
-function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: () => void; initialQ: string }) {
-  const [q, setQ] = useState(initialQ);
+function APTable({
+  data,
+  refresh,
+  controls,
+  empty,
+}: {
+  data: AccessPoint[];
+  refresh: () => void;
+  controls: (summary: React.ReactNode) => React.ReactNode;
+  empty: React.ReactNode;
+}) {
   const [override, setOverride] = useState<Record<string, boolean>>({});
-  useEffect(() => setQ(initialQ), [initialQ]);
-
-  const rows = useMemo(() => {
-    if (!q) return data;
-    const s = q.toLowerCase();
-    return data.filter((a) => a.bssid.toLowerCase().includes(s) || (a.ssid ?? "").toLowerCase().includes(s));
-  }, [data, q]);
+  // The sensor reads trust live; drop optimistic overrides once a poll agrees.
+  useEffect(() => setOverride({}), [data]);
+  const rows = data;
 
   const isTrusted = (a: AccessPoint) => override[a.bssid] ?? Boolean(a.is_known);
 
@@ -165,14 +238,15 @@ function APTable({ data, refresh, initialQ }: { data: AccessPoint[]; refresh: ()
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <Pill>{rows.length} APs</Pill>
-        <Pill color="var(--color-phosphor)">{known} trusted</Pill>
-        <SearchBox value={q} onChange={setQ} placeholder="filter bssid / ssid" />
-      </div>
+      {controls(
+        <>
+          <Pill>{rows.length} APs</Pill>
+          <Pill color="var(--color-phosphor)">{known} trusted</Pill>
+        </>,
+      )}
       <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 md:p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
-          <Empty>No access points in this scope.</Empty>
+          empty
         ) : (
           <>
           <ul className="md:hidden divide-y divide-line" aria-label="Access points">
@@ -262,18 +336,19 @@ function DeviceTable({
   data,
   muted,
   refreshMuted,
-  initialQ,
+  controls,
+  empty,
 }: {
   data: Device[];
   muted: string[];
   refreshMuted: () => void;
-  initialQ: string;
+  controls: (summary: React.ReactNode) => React.ReactNode;
+  empty: React.ReactNode;
 }) {
-  const [q, setQ] = useState(initialQ);
   const [override, setOverride] = useState<Record<string, boolean>>({});
-  useEffect(() => setQ(initialQ), [initialQ]);
 
   const mutedSet = useMemo(() => new Set(muted.map((m) => m.toUpperCase())), [muted]);
+  useEffect(() => setOverride({}), [muted]);
   const isMuted = (mac: string) => override[mac] ?? mutedSet.has(mac.toUpperCase());
 
   async function toggleMute(mac: string) {
@@ -288,22 +363,19 @@ function DeviceTable({
     }
   }
 
-  const rows = useMemo(() => {
-    if (!q) return data;
-    const s = q.toLowerCase();
-    return data.filter((d) => d.mac.toLowerCase().includes(s) || (d.last_ssid ?? "").toLowerCase().includes(s));
-  }, [data, q]);
+  const rows = data;
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <Pill>{rows.length} stations</Pill>
-        {mutedSet.size > 0 && <Pill color="var(--color-ink-mute)">{mutedSet.size} muted</Pill>}
-        <SearchBox value={q} onChange={setQ} placeholder="filter mac / ssid" />
-      </div>
+      {controls(
+        <>
+          <Pill>{rows.length} stations</Pill>
+          {mutedSet.size > 0 && <Pill color="var(--color-ink-mute)">{mutedSet.size} muted</Pill>}
+        </>,
+      )}
       <Panel fade="bottom" className="xl:flex-1 xl:min-h-0" bodyClassName="p-0 md:p-0 max-h-[70dvh] xl:max-h-none overflow-auto">
         {rows.length === 0 ? (
-          <Empty>No client devices in this scope.</Empty>
+          empty
         ) : (
           <>
           <ul className="md:hidden divide-y divide-line" aria-label="Client devices">
