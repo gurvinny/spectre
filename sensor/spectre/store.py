@@ -32,6 +32,7 @@ import urllib.parse
 from typing import Any, Iterable, Optional
 
 from .models import FRAME_COLUMNS, Event, Threat, SEVERITY
+from .query import Query
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,34 @@ log = logging.getLogger(__name__)
 # the lock long enough to keep the ingest flush waiting.
 PRUNE_CHUNK = 5000
 UPSERT_CHUNK = 500
+
+# Inventory sort orders. Ties break on last_seen, then the key, so a poll never
+# reshuffles equal rows; a missing RSSI sorts last in both directions.
+SORTS = {
+    "recent": "last_seen DESC",
+    "rssi_desc": "(last_rssi IS NULL), last_rssi DESC, last_seen DESC",
+    "rssi_asc": "(last_rssi IS NULL), last_rssi ASC, last_seen DESC",
+    "beacons": "beacons DESC, last_seen DESC",
+}
+BANDS = {"all", "2.4", "5"}
+# An AP is trusted when the evil-twin allowlist names its exact BSSID. Read live:
+# access_points.is_known is only rewritten when a beacon arrives, so it goes stale
+# for an AP trusted or untrusted while quiet.
+_TRUSTED = ("upper(bssid) IN (SELECT upper(bssid) FROM known_networks "
+            "WHERE bssid IS NOT NULL)")
+_AP_COLUMNS = ("bssid,ssid,band,channels,first_seen,last_seen,last_rssi,beacons,"
+               f"({_TRUSTED}) AS is_known")
+# (table, key column, SSID column) per inventory kind.
+_INV = {"devices": ("devices", "mac", "last_ssid"),
+        "aps": ("access_points", "bssid", "ssid")}
+
+
+def _norm_sql(col: str) -> str:
+    return f"lower(replace(replace({col},':',''),'-',''))"
+
+
+def _like_escape(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS frames (
@@ -396,28 +425,114 @@ class Store:
                 self._db.commit()
 
     def list_devices(self, limit: int = 500, since: Optional[float] = None,
-                     until: Optional[float] = None) -> list[dict]:
-        return self._list_inventory("devices", "mac", limit, since, until)
+                     until: Optional[float] = None, *, q: Optional[Query] = None,
+                     band: str = "all", muted: Optional[Iterable[str]] = None,
+                     sort: str = "recent") -> list[dict]:
+        """Scoped device list. ``muted`` is the set to filter TO (None = no filter)."""
+        if sort == "beacons":
+            raise ValueError("devices have no beacon count")
+        return self._list_inventory("devices", limit, since, until, q=q, band=band,
+                                    muted=muted, sort=sort)
 
     def list_aps(self, limit: int = 500, since: Optional[float] = None,
-                 until: Optional[float] = None) -> list[dict]:
-        return self._list_inventory("access_points", "bssid", limit, since, until)
+                 until: Optional[float] = None, *, q: Optional[Query] = None,
+                 band: str = "all", trusted: bool = False,
+                 sort: str = "recent") -> list[dict]:
+        return self._list_inventory("aps", limit, since, until, q=q, band=band,
+                                    trusted=trusted, sort=sort)
 
-    def _list_inventory(self, table: str, _key: str, limit: int,
-                        since: Optional[float], until: Optional[float]) -> list[dict]:
-        """Scoped inventory read: `since` = last_seen ≥ (active), `until` =
-        last_seen < (archived). Both None returns everything (all)."""
-        clauses, args = [], []
+    def _inventory_where(self, kind: str, since: Optional[float], until: Optional[float],
+                         q: Optional[Query] = None, band: str = "all",
+                         muted: Optional[Iterable[str]] = None,
+                         trusted: bool = False) -> tuple[list[str], list]:
+        """WHERE clauses for a scoped, searched, filtered inventory read.
+        `since` = last_seen >= (active), `until` = last_seen < (archived)."""
+        if band not in BANDS:
+            raise ValueError(f"unknown band {band!r}")
+        _table, key, ssid = _INV[kind]
+        clauses: list[str] = []
+        args: list = []
         if since is not None:
             clauses.append("last_seen>=?"); args.append(since)
         if until is not None:
             clauses.append("last_seen<?"); args.append(until)
-        q = f"SELECT * FROM {table}"
+        if q is not None and (q.macs or q.text):
+            # (any MAC term) OR (all text terms)
+            ors: list[str] = []
+            for m in q.macs:
+                ors.append(f"{_norm_sql(key)} LIKE ? ESCAPE '\\'")
+                args.append(f"%{_like_escape(m)}%")
+            if q.text:
+                ands = []
+                for t in q.text:
+                    ands.append(f"(lower(coalesce({ssid},'')) LIKE ? ESCAPE '\\' "
+                                f"OR lower({key}) LIKE ? ESCAPE '\\' "
+                                f"OR {_norm_sql(key)} LIKE ? ESCAPE '\\')")
+                    pat = f"%{_like_escape(t)}%"
+                    args.extend([pat, pat, pat])
+                ors.append("(" + " AND ".join(ands) + ")")
+            clauses.append("(" + " OR ".join(ors) + ")")
+        if band != "all":
+            if kind == "devices":
+                clauses.append("(',' || coalesce(bands,'') || ',') LIKE ?")
+                args.append(f"%,{band}%")
+            else:
+                clauses.append("coalesce(band,'') LIKE ?")
+                args.append(f"{band}%")
+        if muted is not None:
+            macs = sorted({str(m).upper() for m in muted if m})
+            if macs:
+                clauses.append(f"upper(mac) IN ({','.join('?' * len(macs))})")
+                args.extend(macs)
+            else:
+                clauses.append("0")
+        if trusted:
+            clauses.append(_TRUSTED)
+        return clauses, args
+
+    def _list_inventory(self, kind: str, limit: int, since: Optional[float],
+                        until: Optional[float], *, q: Optional[Query] = None,
+                        band: str = "all", muted: Optional[Iterable[str]] = None,
+                        trusted: bool = False, sort: str = "recent") -> list[dict]:
+        if sort not in SORTS:
+            raise ValueError(f"unknown sort {sort!r}")
+        table, key, _ssid = _INV[kind]
+        clauses, args = self._inventory_where(kind, since, until, q, band, muted, trusted)
+        cols = _AP_COLUMNS if kind == "aps" else "*"
+        sql = f"SELECT {cols} FROM {table}"
         if clauses:
-            q += " WHERE " + " AND ".join(clauses)
-        q += " ORDER BY last_seen DESC LIMIT ?"; args.append(limit)
-        rows = self._read().execute(q, args).fetchall()
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += f" ORDER BY {SORTS[sort]}, {key} LIMIT ?"; args.append(limit)
+        rows = self._read().execute(sql, args).fetchall()
         return [dict(r) for r in rows]
+
+    def inventory_coverage(self, kind: str, q: Query, since: Optional[float],
+                           until: Optional[float], *, band: str = "all",
+                           muted: Optional[Iterable[str]] = None,
+                           trusted: bool = False) -> dict:
+        """Which MAC terms of a list match no row in this scope with these filters,
+        and which of those the other inventory table holds (same scope, no filters)."""
+        missing = self._terms_missing(kind, q.macs, since, until, band=band,
+                                      muted=muted, trusted=trusted)
+        other = "aps" if kind == "devices" else "devices"
+        absent_there = set(self._terms_missing(other, tuple(missing), since, until))
+        return {"asked": len(q.macs), "missing": missing,
+                "other_tab": [m for m in missing if m not in absent_there],
+                "truncated": q.truncated}
+
+    def _terms_missing(self, kind: str, macs: tuple[str, ...], since: Optional[float],
+                       until: Optional[float], **filters) -> list[str]:
+        if not macs:
+            return []
+        table, key, _ssid = _INV[kind]
+        base, base_args = self._inventory_where(kind, since, until, **filters)
+        exists, args = [], []
+        for m in macs:
+            where = base + [f"{_norm_sql(key)} LIKE ? ESCAPE '\\'"]
+            exists.append(f"EXISTS(SELECT 1 FROM {table} WHERE {' AND '.join(where)})")
+            args.extend(base_args + [f"%{_like_escape(m)}%"])
+        row = self._read().execute("SELECT " + ", ".join(exists), args).fetchone()
+        return [m for m, hit in zip(macs, tuple(row)) if not hit]
 
     # ── Threats ────────────────────────────────────────────────────────
     def insert_threat(self, t: Threat, wazuh_sent: bool = False) -> int:
@@ -807,7 +922,7 @@ class Store:
     def prune_inventory(self, device_purge_seconds: float, ap_purge_seconds: float,
                         muted_macs: Iterable[str]) -> dict:
         """Delete inventory not seen within its purge window. Muted devices and
-        trusted (is_known) APs are exempt — they never expire."""
+        trusted APs (allowlisted BSSID, read live) are exempt — they never expire."""
         now = time.time()
         muted = {str(m).upper() for m in (muted_macs or []) if m}
         dev_cut = now - device_purge_seconds
@@ -821,7 +936,7 @@ class Store:
                 if self._fts:
                     self._fts_del("device", m)
             stale_aps = [r["bssid"] for r in self._db.execute(
-                "SELECT bssid FROM access_points WHERE last_seen < ? AND is_known=0",
+                f"SELECT bssid FROM access_points WHERE last_seen < ? AND NOT {_TRUSTED}",
                 (ap_cut,))]
             for b in stale_aps:
                 self._db.execute("DELETE FROM access_points WHERE bssid=?", (b,))

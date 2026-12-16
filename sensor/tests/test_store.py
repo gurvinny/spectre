@@ -6,6 +6,7 @@ from unittest import mock
 from _support import TempDir, frame
 
 from spectre.models import Threat
+from spectre.query import parse_query
 from spectre.store import Store, _fts_match
 
 
@@ -109,8 +110,11 @@ class TestInventory(StoreCase):
         self.store.upsert_aps([ap("00:00:5E:00:53:01", 200, ssid="Renamed",
                                   beacons=50, is_known=1)])
         [row] = self.store.list_aps()
+        # is_known is read live from the allowlist, not from the upserted flag.
         self.assertEqual((row["ssid"], row["beacons"], row["is_known"], row["first_seen"]),
-                         ("Renamed", 50, 1, 100))
+                         ("Renamed", 50, 0, 100))
+        self.store.add_known_network("Renamed", "00:00:5E:00:53:01", None)
+        self.assertEqual(self.store.list_aps()[0]["is_known"], 1)
 
     def test_scope_bounds_split_active_from_archived(self):
         self.store.upsert_devices([device("AA:00:00:00:00:01", 100),
@@ -128,8 +132,9 @@ class TestInventory(StoreCase):
                                    device("AA:00:00:00:00:02", old),
                                    device("AA:00:00:00:00:03", new)])
         self.store.upsert_aps([ap("00:00:5E:00:53:01", old),
-                               ap("00:00:5E:00:53:02", old, is_known=1),
+                               ap("00:00:5E:00:53:02", old),
                                ap("00:00:5E:00:53:03", new)])
+        self.store.add_known_network("Kept", "00:00:5e:00:53:02", None)
         report = self.store.prune_inventory(86400, 86400, ["aa:00:00:00:00:02"])
         self.assertEqual(report, {"devices_purged": 1, "aps_purged": 1})
         self.assertEqual({d["mac"] for d in self.store.list_devices()},
@@ -223,6 +228,142 @@ class TestKnownNetworksConfigSessions(StoreCase):
         self.assertTrue(self.store.has_users())
         self.assertEqual({k: self.store.get_user("admin")[k] for k in ("pwd_hash", "salt")},
                          {"pwd_hash": "h2", "salt": "s2"})
+
+
+D1, D2, D3 = "00:00:5E:00:53:01", "00:00:5E:00:53:02", "00:00:5E:00:53:03"
+A1, A2, A3 = "00:00:5E:00:53:A1", "00:00:5E:00:53:A2", "00:00:5E:00:53:A3"
+
+
+class TestInventoryQuery(StoreCase):
+    """Server-side Inventory search, filters and sort (#197, #204)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store.upsert_devices([
+            device(D1, 300, bands="2.4GHz", last_rssi=-40),
+            device(D2, 200, bands="2.4GHz,5GHz", last_rssi=-80, last_ssid="CoffeeShop"),
+            device(D3, 100, bands="5GHz", last_rssi=None),
+            # An AP's own frames also list it as a device today.
+            device(A1, 50, bands="2.4GHz", last_rssi=-30),
+        ])
+        self.store.upsert_aps([
+            ap(A1, 300, band="2.4GHz", last_rssi=-30, beacons=5),
+            ap(A2, 200, ssid="Other", band="5GHz", last_rssi=-70, beacons=50),
+            ap(A3, 10, ssid="OldNet", band="2.4GHz", last_rssi=-60, beacons=1),
+        ])
+
+    def devs(self, **kw):
+        return [d["mac"] for d in self.store.list_devices(**kw)]
+
+    def aps(self, **kw):
+        return [a["bssid"] for a in self.store.list_aps(**kw)]
+
+    def test_list_returns_each_mac(self):
+        q = parse_query("00:00:5e:00:53:01, 00-00-5E-00-53-03")
+        self.assertEqual(sorted(self.devs(q=q)), [D1, D3])
+
+    def test_one_mac_only_that_row(self):
+        self.store.upsert_devices([device("00:00:5E:00:01:53", 400)])
+        self.assertEqual(self.devs(q=parse_query("00:00:5e:00:53:01")), [D1])
+
+    def test_partial_mac_matches_anywhere(self):
+        self.assertEqual(self.devs(q=parse_query("53:02")), [D2])
+        self.assertEqual(sorted(self.devs(q=parse_query("00:00:5e"))), sorted([D1, D2, D3, A1]))
+        # Bare hex shorter than a MAC is text, and still finds the MAC.
+        self.assertEqual(self.devs(q=parse_query("5e005303")), [D3])
+
+    def test_text_and_mac_or(self):
+        self.assertEqual(sorted(self.devs(q=parse_query("coffee 00:00:5E:00:53:01"))), [D1, D2])
+        self.assertEqual(self.devs(q=parse_query("coffee shop")), [D2])
+        self.assertEqual(self.devs(q=parse_query("coffee nope")), [])
+        self.assertEqual(self.aps(q=parse_query("oldnet")), [A3])
+
+    def test_like_metachars_escaped(self):
+        self.store.upsert_aps([ap("00:00:5E:00:53:B1", 5, ssid="100% ExampleNet")])
+        self.assertEqual(self.aps(q=parse_query("Ex_mple")), [])
+        self.assertEqual(self.aps(q=parse_query("0%")), ["00:00:5E:00:53:B1"])
+        self.assertEqual(self.aps(q=parse_query("1%0")), [])
+
+    def test_band_filter(self):
+        self.assertEqual(self.devs(band="5"), [D2, D3])
+        self.assertEqual(self.devs(band="2.4"), [D1, D2, A1])
+        self.assertEqual(self.aps(band="2.4"), [A1, A3])
+        self.assertEqual(self.aps(band="5"), [A2])
+        self.assertEqual(len(self.devs(band="all")), 4)
+
+    def test_sorts(self):
+        self.assertEqual(self.devs(), [D1, D2, D3, A1])
+        self.assertEqual(self.devs(sort="rssi_desc"), [A1, D1, D2, D3])
+        self.assertEqual(self.devs(sort="rssi_asc"), [D2, D1, A1, D3])
+        self.assertEqual(self.aps(sort="beacons"), [A2, A1, A3])
+        self.assertEqual(self.aps(sort="rssi_asc"), [A2, A3, A1])
+
+    def test_ties_stable(self):
+        self.store.upsert_devices([device("00:00:5E:00:53:F2", 500, last_rssi=-10),
+                                   device("00:00:5E:00:53:F1", 500, last_rssi=-10)])
+        first = self.devs(sort="rssi_desc")
+        self.assertEqual(first[:2], ["00:00:5E:00:53:F1", "00:00:5E:00:53:F2"])
+        self.assertEqual(self.devs(sort="rssi_desc"), first)
+        # Equal RSSI, different last_seen: newest first.
+        self.store.upsert_devices([device("00:00:5E:00:53:F3", 600, last_rssi=-10)])
+        self.assertEqual(self.devs(sort="rssi_desc")[0], "00:00:5E:00:53:F3")
+
+    def test_bad_values_raise(self):
+        with self.assertRaises(ValueError):
+            self.store.list_devices(sort="beacons")
+        with self.assertRaises(ValueError):
+            self.store.list_aps(sort="x")
+        with self.assertRaises(ValueError):
+            self.store.list_aps(band="6")
+
+    def test_muted_filter(self):
+        self.assertEqual(self.devs(muted=["00:00:5e:00:53:02"]), [D2])
+        self.assertEqual(self.devs(muted=[]), [])
+        self.assertEqual(len(self.devs(muted=None)), 4)
+
+    def test_trust_is_live_for_archived_ap(self):
+        with self.store._lock:
+            self.store._db.execute("UPDATE access_points SET is_known=1 WHERE bssid=?", (A1,))
+            self.store._db.commit()
+        # Stored flag alone does not make an AP trusted.
+        self.assertEqual(self.aps(trusted=True), [])
+        self.assertEqual({a["bssid"]: a["is_known"] for a in self.store.list_aps()}[A1], 0)
+        self.store.add_known_network("Old", A3.lower(), None)
+        self.assertEqual(self.aps(trusted=True), [A3])
+        self.assertEqual({a["bssid"]: a["is_known"] for a in self.store.list_aps()}[A3], 1)
+        self.store.prune_inventory(1, 1, [])
+        self.assertEqual(self.aps(), [A3])
+        self.store.delete_known_by_bssid(A3)
+        self.assertEqual(self.aps(trusted=True), [])
+
+    def test_ssid_only_allowlist_not_trusted(self):
+        self.store.add_known_network("ExampleNet", None, None)
+        self.assertEqual(self.aps(trusted=True), [])
+
+    def test_filters_apply_before_limit(self):
+        self.store.upsert_devices([device(f"00:00:5E:00:{i // 256:02X}:{i % 256:02X}", 1000 + i)
+                                   for i in range(600)])
+        self.assertIn(D3, self.devs(limit=500, band="5"))
+        newest = "00:00:5E:00:02:57"
+        self.assertEqual(sorted(self.devs(limit=500, q=parse_query(f"{D3} {newest}"))),
+                         sorted([newest, D3]))
+        self.assertEqual(self.devs(limit=2, sort="rssi_asc", q=parse_query(f"{D1} {D2} {D3}")),
+                         [D2, D1])
+
+    def test_coverage(self):
+        q = parse_query(f"{D1} {D3} {A2} 00:00:5E:00:53:99")
+        cov = self.store.inventory_coverage("devices", q, None, None)
+        self.assertEqual(cov, {"asked": 4, "missing": ["00005e0053a2", "00005e005399"],
+                               "other_tab": ["00005e0053a2"], "truncated": False})
+        cov = self.store.inventory_coverage("devices", q, None, None, band="2.4")
+        self.assertEqual(cov["missing"], ["00005e005303", "00005e0053a2", "00005e005399"])
+        aps = self.store.inventory_coverage("aps", parse_query(f"{A1} {D2}"), None, None,
+                                            trusted=True)
+        self.assertEqual(aps["missing"], ["00005e0053a1", "00005e005302"])
+        self.assertEqual(aps["other_tab"], ["00005e0053a1", "00005e005302"])
+        # Scope: the archived A3 is missing from the active window.
+        act = self.store.inventory_coverage("aps", parse_query(f"{A1} {A3}"), 100, None)
+        self.assertEqual(act["missing"], ["00005e0053a3"])
 
 
 class TestSearch(StoreCase):
