@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 
-MIN_TESTS = 517
-MIN_ASSERTIONS = 15217
+MIN_TESTS = 533
+MIN_ASSERTIONS = 15338
 
 _asserts = 0
 

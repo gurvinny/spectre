@@ -28,12 +28,14 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
+from .config import DEFAULTS
 from .models import Threat, SEVERITY
 
 FACILITY_LOCAL7 = 23
 ENTERPRISE_ID = "32473"   # IANA example PEN; fine for a self-hosted decoder
 MSGID_THREAT = "THREAT"
 MSGID_SUMMARY = "SUMMARY"
+PLACEHOLDER_HOST = str(DEFAULTS["wazuh_host"])  # shipped documentation address: not set up
 
 
 def _rfc3339(ts: float) -> str:
@@ -52,6 +54,30 @@ def _sd(pairs: dict) -> str:
     if not items:
         return "-"
     return f"[spectre@{ENTERPRISE_ID} " + " ".join(items) + "]"
+
+
+def forward_state(*, enabled: bool, host: str, last_error: Optional[str],
+                  last_sent_at: Optional[float], active_since: float,
+                  window_s: float, now: float) -> tuple[str, Optional[str]]:
+    """What the console shows for forwarding, as (state, reason).
+
+    UDP has no receipt, so "ok" means *sending*: sends are happening and the
+    target has not refused them. Rules apply in order; exactly ``window_s``
+    seconds is still fresh, stale is strictly older.
+    """
+    if not enabled:
+        return "off", "disabled"
+    if not host or host == PLACEHOLDER_HOST:
+        return "off", "not_configured"
+    if last_error:
+        return "error", None
+    if last_sent_at is None:
+        if now - active_since > window_s:
+            return "stale", None
+        return "waiting", None
+    if now - last_sent_at > window_s:
+        return "stale", None
+    return "ok", None
 
 
 class WazuhForwarder:
@@ -77,6 +103,9 @@ class WazuhForwarder:
         self.failures = 0
         self.last_error: Optional[str] = None
         self.last_sent_at: Optional[float] = None
+        self.active_since = self.clock()
+        self._sleeping = 0.0
+        self._seen_target = self._target()
 
     # ── Public API ─────────────────────────────────────────────────────
     def send_threat(self, t: Threat) -> bool:
@@ -93,11 +122,39 @@ class WazuhForwarder:
         return self._emit(6, MSGID_SUMMARY, sd, body)  # info
 
     # ── Internals ──────────────────────────────────────────────────────
+    def set_sleeping_interval(self, seconds: float) -> None:
+        """The summary loop says how long it is about to sleep, so a shorter
+        interval saved mid-sleep does not make the next send look late."""
+        self._sleeping = float(seconds)
+
+    def _target(self) -> tuple:
+        return (bool(self.cfg("wazuh_enabled", True)), str(self.cfg("wazuh_host", "")),
+                int(self.cfg("wazuh_port", 514)), str(self.cfg("wazuh_proto", "udp")).lower())
+
+    def _sync_target(self) -> None:
+        """A new target (or forwarding switched on/off) starts clean: an old
+        target's error or last send says nothing about this one. Hold _lock."""
+        target = self._target()
+        if target == self._seen_target:
+            return
+        self._seen_target = target
+        self.last_error = None
+        self.last_sent_at = None
+        self.active_since = self.clock()
+        self._reset_tcp()
+        self._reset_udp()
+
+    def _window_s(self) -> float:
+        interval = max(5, int(self.cfg("summary_interval_seconds", 60)))
+        return 2 * max(interval, self._sleeping)
+
     def _emit(self, severity: int, msgid: str, sd: str, body: str) -> bool:
+        with self._lock:
+            self._sync_target()
         if not bool(self.cfg("wazuh_enabled", True)):
             return False
         host = str(self.cfg("wazuh_host", ""))
-        if not host:
+        if not host or host == PLACEHOLDER_HOST:
             return False
         port = int(self.cfg("wazuh_port", 514))
         proto = str(self.cfg("wazuh_proto", "udp")).lower()
@@ -176,7 +233,21 @@ class WazuhForwarder:
         self._tcp_target = None
 
     def status(self) -> dict:
+        with self._lock:
+            self._sync_target()
+            now = self.clock()
+            window = self._window_s()
+            state, reason = forward_state(
+                enabled=bool(self.cfg("wazuh_enabled", True)),
+                host=str(self.cfg("wazuh_host", "")), last_error=self.last_error,
+                last_sent_at=self.last_sent_at, active_since=self.active_since,
+                window_s=window, now=now)
+            age = None if self.last_sent_at is None else round(now - self.last_sent_at, 1)
         return {
+            "state": state,
+            "reason": reason,
+            "last_sent_age_s": age,
+            "window_s": window,
             "enabled": bool(self.cfg("wazuh_enabled", True)),
             "host": self.cfg("wazuh_host", ""),
             "port": self.cfg("wazuh_port", 514),

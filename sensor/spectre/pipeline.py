@@ -389,8 +389,9 @@ class Pipeline:
 
     async def _loop_summary(self) -> None:
         while True:
-            interval = int(self.cfg("summary_interval_seconds", 60))
-            await asyncio.sleep(max(5, interval))
+            interval = max(5, int(self.cfg("summary_interval_seconds", 60)))
+            self.wazuh.set_sleeping_interval(interval)
+            await asyncio.sleep(interval)
             summary = self.build_summary()
             await self._off_loop(self.store.insert_summary, summary)
             self.wazuh.send_summary(summary)

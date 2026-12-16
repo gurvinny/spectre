@@ -57,5 +57,42 @@ MUTATIONS = [
      "return self._emit(6, MSGID_SUMMARY, sd, body)",
      "return self._emit(6, MSGID_THREAT, sd, body)",
      "test_summary_is_info_with_summary_msgid"),
+    # Forwarding state shown in the console (#195).
+    ("stale-boundary-inclusive",
+     "    if now - last_sent_at > window_s:", "    if now - last_sent_at >= window_s:",
+     "test_ok_until_window_then_stale"),
+    ("waiting-boundary-inclusive",
+     "        if now - active_since > window_s:", "        if now - active_since >= window_s:",
+     "test_waiting_until_window_then_stale"),
+    ("error-before-off",
+     '    if not enabled:\n        return "off", "disabled"\n'
+     '    if not host or host == PLACEHOLDER_HOST:\n        return "off", "not_configured"\n'
+     '    if last_error:\n        return "error", None\n',
+     '    if last_error:\n        return "error", None\n'
+     '    if not enabled:\n        return "off", "disabled"\n'
+     '    if not host or host == PLACEHOLDER_HOST:\n        return "off", "not_configured"\n',
+     "test_off_when_disabled_or_unset"),
+    ("placeholder-is-configured",
+     '    if not host or host == PLACEHOLDER_HOST:\n        return "off"',
+     '    if not host:\n        return "off"',
+     "test_off_when_disabled_or_unset"),
+    ("placeholder-still-sent",
+     "        if not host or host == PLACEHOLDER_HOST:\n            return False",
+     "        if not host:\n            return False",
+     "test_placeholder_host_sends_nothing"),
+    ("no-reset-on-target-change",
+     "        if target == self._seen_target:\n            return\n",
+     "        return\n",
+     "test_target_change_resets_error_and_age"),
+    ("sleeping-interval-ignored",
+     "        return 2 * max(interval, self._sleeping)", "        return 2 * interval",
+     "test_window_uses_longer_of_configured_and_sleeping"),
+    ("interval-not-clamped",
+     '        interval = max(5, int(self.cfg("summary_interval_seconds", 60)))',
+     '        interval = int(self.cfg("summary_interval_seconds", 60))',
+     "test_window_uses_longer_of_configured_and_sleeping"),
+    ("age-not-from-last-send",
+     "round(now - self.last_sent_at, 1)", "round(now - self.active_since, 1)",
+     "test_status_age_is_server_computed"),
 ]
 SURVIVORS = {}

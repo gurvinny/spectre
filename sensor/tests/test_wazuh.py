@@ -10,7 +10,8 @@ import unittest
 from _support import UdpSink, make_cfg
 
 from spectre.models import Threat
-from spectre.wazuh import WazuhForwarder, _rfc3339, _sd
+from spectre.config import DEFAULTS
+from spectre.wazuh import WazuhForwarder, _rfc3339, _sd, forward_state
 
 LINE = re.compile(r"^<(\d+)>1 (\S+) (\S+) (\S+) - (\S+) (\[.*?[^\\]\]|-) (\{.*\})$")
 
@@ -289,6 +290,93 @@ class TestRefusal(unittest.TestCase):
         stamped = fwd2.last_sent_at
         self.assertFalse(self.send(fwd2))
         self.assertEqual(fwd2.last_sent_at, stamped, "a refused send is not a success")
+
+
+class TestState(unittest.TestCase):
+    """forward_state(): off > error > waiting/stale > ok; exactly the window is still fresh."""
+
+    def state(self, **kw):
+        base = dict(enabled=True, host="10.0.0.20", last_error=None, last_sent_at=990.0,
+                    active_since=0.0, window_s=120.0, now=1000.0)
+        base.update(kw)
+        return forward_state(**base)
+
+    def test_off_when_disabled_or_unset(self):
+        self.assertEqual(self.state(enabled=False), ("off", "disabled"))
+        self.assertEqual(self.state(host=""), ("off", "not_configured"))
+        self.assertEqual(self.state(host=DEFAULTS["wazuh_host"]), ("off", "not_configured"))
+        self.assertEqual(self.state(enabled=False, last_error="refused"), ("off", "disabled"))
+
+    def test_error_beats_stale_and_ok(self):
+        self.assertEqual(self.state(last_error="x"), ("error", None))
+        self.assertEqual(self.state(last_error="x", last_sent_at=1.0), ("error", None))
+
+    def test_waiting_until_window_then_stale(self):
+        self.assertEqual(self.state(last_sent_at=None, active_since=880.0), ("waiting", None))
+        self.assertEqual(self.state(last_sent_at=None, active_since=879.9), ("stale", None))
+
+    def test_ok_until_window_then_stale(self):
+        self.assertEqual(self.state(last_sent_at=880.0), ("ok", None))
+        self.assertEqual(self.state(last_sent_at=879.9), ("stale", None))
+
+    def test_window_uses_longer_of_configured_and_sleeping(self):
+        cfg = make_cfg(wazuh_enabled=True, wazuh_host="10.0.0.20", summary_interval_seconds=5)
+        fwd = WazuhForwarder(cfg)
+        self.assertEqual(fwd.status()["window_s"], 10)
+        fwd.set_sleeping_interval(60)
+        self.assertEqual(fwd.status()["window_s"], 120)
+        cfg.values["summary_interval_seconds"] = 300
+        self.assertEqual(fwd.status()["window_s"], 600)
+        fresh = WazuhForwarder(make_cfg(wazuh_enabled=True, wazuh_host="10.0.0.20",
+                                        summary_interval_seconds=2))
+        self.assertEqual(fresh.status()["window_s"], 10, "the loop clamps to 5 s; so does the window")
+
+    def test_target_change_resets_error_and_age(self):
+        now = [100.0]
+        sink = UdpSink()
+        try:
+            cfg = make_cfg(wazuh_enabled=True, wazuh_host="127.0.0.1",
+                           wazuh_port=sink.port, wazuh_proto="udp")
+            fwd = WazuhForwarder(cfg, clock=lambda: now[0])
+            self.assertTrue(fwd.send_summary({}))
+            port = closed_port()
+            cfg.values["wazuh_port"] = port
+            fwd.send_summary({})
+            time.sleep(0.05)
+            fwd.send_summary({})
+            self.assertEqual(fwd.status()["state"], "error")
+            now[0] = 150.0
+            cfg.values["wazuh_port"] = sink.port
+            st = fwd.status()
+            self.assertEqual((st["state"], st["last_error"], st["last_sent_age_s"]),
+                             ("waiting", None, None))
+            self.assertEqual(fwd.active_since, 150.0)
+        finally:
+            sink.close()
+
+    def test_placeholder_host_sends_nothing(self):
+        fwd = WazuhForwarder(make_cfg(wazuh_enabled=True, wazuh_host=DEFAULTS["wazuh_host"]))
+        self.assertFalse(fwd.send_summary({}))
+        self.assertEqual((fwd.sent, fwd.failures), (0, 0))
+        st = fwd.status()
+        self.assertEqual((st["state"], st["reason"]), ("off", "not_configured"))
+
+    def test_status_age_is_server_computed(self):
+        now = [1000.0]
+        sink = UdpSink()
+        try:
+            fwd = WazuhForwarder(make_cfg(wazuh_enabled=True, wazuh_host="127.0.0.1",
+                                          wazuh_port=sink.port), clock=lambda: now[0])
+            self.assertIsNone(fwd.status()["last_sent_age_s"])
+            now[0] = 1005.0
+            self.assertTrue(fwd.send_summary({}))
+            now[0] = 1017.34
+            st = fwd.status()
+            self.assertEqual(st["last_sent_age_s"], 12.3)
+            self.assertEqual(st["state"], "ok")
+            self.assertEqual(st["sent"], 1, "existing keys are kept")
+        finally:
+            sink.close()
 
 
 if __name__ == "__main__":

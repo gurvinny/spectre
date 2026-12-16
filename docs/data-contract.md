@@ -228,10 +228,42 @@ the console shows it as `DET-0042`, and `GET /api/threats/{id}` returns that one
 | `rule` · `severity` · `rank` · `title` | str · str · int · str | `rank` 1 = critical … 5 = info |
 | `band` · `bssid` · `ssid` · `src` | str · str? · str? · str? | What the rule fired on |
 | `detail` | object | Rule-specific evidence (decoded JSON) |
-| `wazuh_sent` | 0/1 (REST), bool (WS) | Whether the syslog forward succeeded |
+| `wazuh_sent` | 0/1 (REST), bool (WS) | Whether the syslog forward succeeded. False while the target is refusing (ICMP port unreachable), even though the datagram was sent |
 
 A threat is forwarded to Wazuh the moment it fires, but it reaches the `/ws` feed only after the
 next ingest flush (about once a second) has stored it, so each pushed threat carries the same `id`
 as its stored row. If that write fails, the threat is still pushed, without an `id`.
+
+## Wazuh forwarding status
+
+`wazuh` in `GET /api/overview` (and the WS `snapshot`) and in `GET /api/settings` describes the
+forwarder. Both routes need a session; `/health` and `/api/status` say nothing about it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `state` | str | `ok` · `stale` · `error` · `off` · `waiting` (rules below) |
+| `reason` | str? | For `off`: `disabled` or `not_configured`; otherwise `null` |
+| `enabled` · `host` · `port` · `proto` | bool · str · int · str | The saved target |
+| `sent` | int | Datagrams or frames handed to the network since start |
+| `failures` | int | Send errors plus recorded refusals since start |
+| `last_error` | str? | Set while the latest send failed or found a refusal; `null` once one is clean |
+| `last_sent_age_s` | float? | Seconds since the last clean send, computed on the sensor; `null` if none since start or the last target change |
+| `window_s` | float | `2 × max(max(5, summary_interval_seconds), interval the summary loop is sleeping on)` |
+
+The rules apply in order:
+
+1. `off`: forwarding is disabled, or the host is empty or the shipped placeholder `192.0.2.20`.
+   Nothing is sent to the placeholder.
+2. `error`: `last_error` is set.
+3. `waiting`: nothing sent since start or the last target change, for at most `window_s`.
+4. `stale`: longer than `window_s` since the last clean send (or since start, if none).
+5. `ok`: otherwise. Exactly `window_s` is still `ok`.
+
+**What `ok` means.** UDP has no receipt, so `ok` means *sending*, not *delivered*. The UDP socket
+stays connected so the kernel reports an ICMP port-unreachable reply. The forwarder reads that
+before each send, records it, and still transmits, so a refusal shows one send late (at most one
+summary interval) and holds steady until a send finds none pending. A firewall that drops
+silently still reads `ok`. Changing the host, port, protocol or the enabled switch resets
+`last_error` and the age.
 
 _Author: gurvinny · Project: SPECTRE_

@@ -55,6 +55,17 @@ class ApiCase(unittest.TestCase):
 
 class TestSetupAndLogin(ApiCase):
 
+    def test_public_routes_say_nothing_about_wazuh(self):
+        self.cfg.set("wazuh_host", "siem.example.test")
+        self.cfg.set("wazuh_port", 1514)
+        self.pipe.wazuh.last_error = "Connection refused"
+        for path in ("/health", "/api/status"):
+            body = self.client.get(path).text.lower()
+            for leak in ("wazuh", "siem.example.test", "1514", "refused"):
+                self.assertNotIn(leak, body, f"{path} leaks {leak}")
+        for path in ("/api/overview", "/api/settings"):
+            self.assertEqual(self.client.get(path).status_code, 401, path)
+
     def test_health_and_status_are_public(self):
         self.assertEqual(self.client.get("/health").json()["status"], "ok")
         self.assertEqual(self.client.get("/api/status").json()["setup_complete"], False)
