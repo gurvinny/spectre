@@ -6,6 +6,30 @@ release names the firmware it ships.
 
 ## [Unreleased]
 
+### Console
+- Inventory gets a Sort & filter control: sort by last seen, strongest or weakest signal, or most beacons
+  (access points), and filter by band and by Trusted only (access points) or Muted only (devices). On a
+  phone it opens as a bottom sheet. Each active choice shows as a removable chip.
+- Inventory search takes a pasted list of MACs (commas, spaces or one per line, colon or dash form) and
+  shows one row per MAC, with "N of M matched" and the MACs it did not find. A MAC that belongs on the
+  other tab gets a link there.
+- The whole Inventory view (tab, scope, search, sort, filters) lives in the URL, so a link reproduces it
+  and a reload keeps it.
+- Global search takes a MAC list too, and offers "Open all in Inventory".
+- The header search box grows into the free space, so its full label shows instead of being cut off.
+
+### Sensor
+- `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied before
+  the row limit, so a filtered or MAC-list view is complete however large the inventory is. Responses add
+  `capped` and, for a list of 2+ MACs, `coverage`.
+- `/api/search` returns the MACs it parsed (`macs`) alongside `results`.
+
+### Fixed
+- Global search for one MAC no longer also matches devices that hold the same octets in another order,
+  and a list of MACs no longer returns nothing.
+- An access point trusted or untrusted while it was quiet now shows its real trust state, and an AP
+  trusted after it went quiet is no longer purged with the stale ones.
+
 ## [1.0.0-beta.2] - 2026-12-14
 
 Sensor and console `1.0.0-beta.2`, firmware `2.1.0` (unchanged).
