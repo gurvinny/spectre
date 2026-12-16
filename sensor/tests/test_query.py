@@ -18,6 +18,17 @@ class TestParse(unittest.TestCase):
         self.assertEqual(q.macs, ("aabbccddeeff", "aabbccddee00"))
         self.assertEqual(q.text, ("mac:",))
 
+    def test_wrapped_macs(self):
+        # JSON/CSV from a Wazuh alert, key=value logs, labels and brackets.
+        q = parse_query('"aa:bb:cc:dd:ee:01", \'AA-BB-CC-DD-EE-02\' src=aa:bb:cc:dd:ee:03 '
+                        'MAC:aa:bb:cc:dd:ee:04 (aa:bb:cc:dd:ee:05) [aabbccddee06] {"mac":"aa:bb:cc:dd:ee:07"}')
+        self.assertEqual(q.macs, tuple(f"aabbccddee0{i}" for i in range(1, 8)))
+        self.assertEqual(q.text, ())
+        self.assertEqual(parse_query('"aa:bb:cc"').macs, ("aabbcc",))
+        # Hex inside a longer word is not pulled out as a MAC.
+        self.assertEqual(parse_query("x0aa:bb:cc:dd:ee:ff").macs, ())
+        self.assertEqual(parse_query("aa:bb:cc:dd:ee:ff:00").macs, ())
+
     def test_partial_macs_are_macs(self):
         self.assertEqual(parse_query("aa:bb:cc").macs, ("aabbcc",))
         self.assertEqual(parse_query("aa:bb").macs, ("aabb",))

@@ -21,6 +21,24 @@ _SPLIT = re.compile(r"[\s,;]+")
 # Pair-separated hex (aa:bb .. aa:bb:cc:dd:ee:ff), or exactly 12 bare hex digits.
 _MAC = re.compile(r"^(?:[0-9a-f]{2}(?:[:-][0-9a-f]{2}){1,5}|[0-9a-f]{12})$")
 _WORD = re.compile(r"[a-z0-9]+")
+# Pasted from JSON, CSV or logs, a MAC arrives quoted, bracketed or labelled:
+# "aa:bb:..", (aa:bb:..), src=aa:bb:.., MAC:aa:bb:.., "mac":"aa:bb:..".
+_WRAP = "\"'()[]{}<>"
+# A label must hold a non-hex letter, so "aa:bb:.." is never read as label "aa".
+_LABEL = re.compile(r"^[a-z0-9_\"']*[g-z_][a-z0-9_\"']*[:=][\"']?(.+)$")
+_FULL_MAC = re.compile(r"^(?:[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|[0-9a-f]{12})$")
+
+
+def _mac_term(tok: str) -> Optional[str]:
+    """The normalised MAC a token carries, or None. Wrapped tokens may be partial
+    MACs; a labelled one must be a full MAC."""
+    t = tok.strip(_WRAP)
+    if not _MAC.match(t):
+        m = _LABEL.match(t)
+        t = m.group(1).strip(_WRAP) if m else ""
+        if not _FULL_MAC.match(t):
+            return None
+    return t.replace(":", "").replace("-", "")
 
 
 @dataclass(frozen=True)
@@ -38,8 +56,9 @@ def parse_query(q: Optional[str]) -> Query:
         tok = raw.lower()
         if not tok:
             continue
-        if _MAC.match(tok):
-            term, bucket, cap = tok.replace(":", "").replace("-", ""), macs, MAX_MACS
+        mac = _mac_term(tok)
+        if mac:
+            term, bucket, cap = mac, macs, MAX_MACS
         else:
             term, bucket, cap = tok, text, MAX_TEXT
         if term in bucket:
