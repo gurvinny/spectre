@@ -16,7 +16,7 @@ class TestParse(unittest.TestCase):
     def test_messy_paste(self):
         q = parse_query("MAC:\tAA:BB:CC:DD:EE:FF,\r\n aa-bb-cc-dd-ee-00 ,")
         self.assertEqual(q.macs, ("aabbccddeeff", "aabbccddee00"))
-        self.assertEqual(q.text, ("mac:",))
+        self.assertEqual(q.text, ())
 
     def test_wrapped_macs(self):
         # JSON/CSV from a Wazuh alert, key=value logs, labels and brackets.
@@ -39,6 +39,20 @@ class TestParse(unittest.TestCase):
             start = time.perf_counter()
             parse_query(tok)
             self.assertLess(time.perf_counter() - start, 0.2, tok[:8])
+
+    def test_bare_labels_are_dropped(self):
+        # A label with its value split off by a space adds nothing to search.
+        q = parse_query('MAC: aa:bb:cc:dd:ee:01 src= "bssid": wlan.sa= mac-address:')
+        self.assertEqual(q.macs, ("aabbccddee01",))
+        self.assertEqual(q.text, ())
+        # A hex-only word with a colon is not a label; a word with text after it is not bare.
+        self.assertEqual(parse_query("cafe: home:net").text, ("cafe:", "home:net"))
+
+    def test_text_overflow_does_not_mark_the_mac_list_cut(self):
+        words = " ".join(f"col{i}" for i in range(MAX_TEXT + 1))
+        q = parse_query("aa:bb:cc:dd:ee:01 aa:bb:cc:dd:ee:02 " + words)
+        self.assertEqual(len(q.text), MAX_TEXT)
+        self.assertFalse(q.truncated)
 
     def test_partial_macs_are_macs(self):
         self.assertEqual(parse_query("aa:bb:cc").macs, ("aabbcc",))
@@ -66,7 +80,7 @@ class TestParse(unittest.TestCase):
         words = parse_query("a b c d e f g h i")
         self.assertEqual(len(words.text), MAX_TEXT)
         self.assertEqual(MAX_TEXT, 8)
-        self.assertTrue(words.truncated)
+        self.assertFalse(words.truncated)  # extra words are dropped; only a cut MAC list is reported
         self.assertFalse(parse_query("aa:bb:cc:dd:ee:ff 11:22:33:44:55:66").truncated)
         exact = parse_query(" ".join(f"00:00:5e:00:00:{i:02x}" for i in range(64)))
         self.assertEqual(len(exact.macs), 64)

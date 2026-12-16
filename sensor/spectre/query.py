@@ -28,6 +28,15 @@ _WRAP = "\"'()[]{}<>"
 # "aa:bb:.." is never read as label "aa". Found by one split, not a
 # backtracking regex: a long token must cost linear time.
 _NON_HEX = re.compile(r"[g-z_]")
+_LABEL_WORD = re.compile(r"[a-z0-9_.\-]+")
+
+
+def _bare_label(tok: str) -> bool:
+    """`mac:`, `src=`, `"bssid":`: a label whose value the paste split off."""
+    if tok[-1:] not in (":", "="):
+        return False
+    word = tok[:-1].strip(_WRAP)
+    return bool(_LABEL_WORD.fullmatch(word) and _NON_HEX.search(word))
 _FULL_MAC = re.compile(r"^(?:[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|[0-9a-f]{12})$")
 
 
@@ -49,7 +58,7 @@ def _mac_term(tok: str) -> Optional[str]:
 class Query:
     macs: tuple[str, ...]
     text: tuple[str, ...]
-    truncated: bool
+    truncated: bool  # the MAC list was cut at MAX_MACS (extra text words drop silently)
 
 
 def parse_query(q: Optional[str]) -> Query:
@@ -58,7 +67,7 @@ def parse_query(q: Optional[str]) -> Query:
     truncated = False
     for raw in _SPLIT.split(q or ""):
         tok = raw.lower()
-        if not tok:
+        if not tok or _bare_label(tok):
             continue
         mac = _mac_term(tok)
         if mac:
@@ -68,7 +77,7 @@ def parse_query(q: Optional[str]) -> Query:
         if term in bucket:
             continue
         if len(bucket) >= cap:
-            truncated = True
+            truncated = truncated or bucket is macs
             continue
         bucket.append(term)
     return Query(tuple(macs), tuple(text), truncated)
