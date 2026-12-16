@@ -143,19 +143,20 @@ function DesktopHeader() {
           );
         })}
       </nav>
-      <div className="ml-auto min-w-0 flex items-center gap-3">
+      <div className="ml-auto flex-1 min-w-0 flex items-center justify-end gap-3">
         <StatusCapsule />
         <button
           type="button"
           onClick={openSearch}
           aria-label="Search devices, networks, detections"
-          className="h-10 w-[clamp(12rem,calc(100vw-64rem),28rem)] shrink min-w-0 inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
+          className="@container h-10 flex-1 min-w-48 max-w-[40rem] inline-flex items-center gap-2 px-3 rounded-[var(--spectre-control-radius)] border border-line bg-field text-muted text-sm hover:border-line-strong transition-colors"
         >
           <Search size={16} strokeWidth={2.5} aria-hidden="true" />
-          {/* The full prompt needs ~24rem; below 1440px the box is narrower, so say less rather than clip. */}
+          {/* The box fills the free header space. Its label follows the box's own width
+              (container query), not the viewport: the full prompt needs ~22rem. */}
           <span className="flex-1 text-left truncate" aria-hidden="true">
-            <span className="min-[1440px]:hidden">Search</span>
-            <span className="hidden min-[1440px]:inline">Search devices, networks, detections</span>
+            <span className="@min-[22rem]:hidden">Search</span>
+            <span className="hidden @min-[22rem]:inline">Search devices, networks, detections, or paste MACs</span>
           </span>
           <span className="flex gap-1" aria-hidden="true">
             <kbd className="font-mono text-micro border border-line rounded px-1.5 py-0.5 bg-surface">{modKey}</kbd>

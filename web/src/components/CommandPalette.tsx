@@ -8,10 +8,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Cpu, Wifi, ShieldAlert, ShieldCheck, CornerDownLeft } from "lucide-react";
+import { Search, Cpu, Wifi, ShieldAlert, ShieldCheck, CornerDownLeft, ListChecks } from "lucide-react";
 import { api } from "@/lib/api";
 import { useDebounce } from "@/hooks/useDebounce";
-import type { SearchResult } from "@/lib/types";
+import { openAllTarget, pasteAsLine } from "@/lib/inventoryQuery";
+import type { SearchResponse, SearchResult } from "@/lib/types";
 
 export const OPEN_SEARCH_EVENT = "spectre-search-open";
 
@@ -40,6 +41,8 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  // MACs the sensor parsed from the query; 2+ adds an "Open all in Inventory" row.
+  const [macs, setMacs] = useState<string[]>([]);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounced = useDebounce(q, 160);
@@ -48,6 +51,7 @@ export function CommandPalette() {
     setOpen(false);
     setQ("");
     setResults([]);
+    setMacs([]);
     setActive(0);
   }, []);
 
@@ -86,42 +90,56 @@ export function CommandPalette() {
     let alive = true;
     if (!debounced.trim()) {
       setResults([]);
+      setMacs([]);
       return;
     }
     api
-      .get<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(debounced)}`)
+      .get<SearchResponse>(`/api/search?q=${encodeURIComponent(debounced)}`)
       .then((r) => {
         if (alive) {
           setResults(r.results);
+          setMacs(r.macs ?? []);
           setActive(0);
         }
       })
-      .catch(() => alive && setResults([]));
+      .catch(() => {
+        if (alive) {
+          setResults([]);
+          setMacs([]);
+        }
+      });
     return () => {
       alive = false;
     };
   }, [debounced]);
 
-  const choose = useCallback(
-    (r: SearchResult | undefined) => {
-      if (!r) return;
+  const openAll = openAllTarget(macs, results, debounced);
+  const offset = openAll ? 1 : 0;
+  const itemCount = offset + results.length;
+
+  const go = useCallback(
+    (href: string) => {
       close();
-      router.push(targetFor(r));
+      router.push(href);
     },
     [close, router],
   );
+  const choose = (i: number) => {
+    if (openAll && i === 0) go(openAll);
+    else if (results[i - offset]) go(targetFor(results[i - offset]));
+  };
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") close();
     else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, results.length - 1));
+      setActive((a) => Math.min(a + 1, itemCount - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      choose(results[active]);
+      choose(active);
     }
   }
 
@@ -147,7 +165,18 @@ export function CommandPalette() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search devices, APs, SSIDs, threats…"
+            onPaste={(e) => {
+              // A text input strips newlines, gluing a one-per-line MAC list into one word.
+              const line = pasteAsLine(e.clipboardData.getData("text"));
+              if (line === null) return;
+              e.preventDefault();
+              const el = e.currentTarget;
+              const start = el.selectionStart ?? el.value.length;
+              const end = el.selectionEnd ?? el.value.length;
+              setQ(el.value.slice(0, start) + line + el.value.slice(end));
+            }}
+            aria-label="Search devices, APs, SSIDs, threats, or paste MACs"
+            placeholder="Search devices, APs, SSIDs, threats, or paste MACs…"
             className="flex-1 bg-transparent font-mono text-sm text-ink placeholder:text-ink-mute focus:outline-none"
           />
           <kbd className="font-mono text-xs text-ink-mute border border-scope-line rounded px-1.5 py-0.5">
@@ -166,15 +195,31 @@ export function CommandPalette() {
               type to search active + archived airspace
             </p>
           )}
-          {results.map((r, i) => {
+          {openAll && (
+            <button
+              key="open-all"
+              data-testid="search-open-all"
+              onMouseEnter={() => setActive(0)}
+              onClick={() => choose(0)}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 text-left border-b border-scope-line ${
+                active === 0 ? "bg-phosphor/10" : ""
+              }`}
+            >
+              <ListChecks size={15} className="text-primary shrink-0" aria-hidden="true" />
+              <span className="flex-1 text-sm font-medium text-ink">Open all {macs.length} in Inventory</span>
+              {active === 0 && <CornerDownLeft size={13} className="text-ink-mute shrink-0" />}
+            </button>
+          )}
+          {results.map((r, idx) => {
             const meta = KIND[r.kind];
             const Icon = meta.icon;
+            const i = idx + offset;
             const on = i === active;
             return (
               <button
                 key={`${r.kind}-${r.ref}-${i}`}
                 onMouseEnter={() => setActive(i)}
-                onClick={() => choose(r)}
+                onClick={() => choose(i)}
                 className={`w-full flex items-center gap-3 px-4 py-2 text-left ${
                   on ? "bg-phosphor/10" : ""
                 }`}
