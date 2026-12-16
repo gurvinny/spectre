@@ -92,20 +92,29 @@ test("capsule reads unknown when the session ends while the page stays open", as
   await expect(page.getByTestId("wazuh-tooltip").filter({ visible: true })).toContainText("Unknown while the link is down");
 });
 
-test("the desktop header keeps every nav label whole with Wazuh in error", async ({ page, context }) => {
+test("the desktop header fits with Wazuh in error: nav whole, gear on screen", async ({ page, context }) => {
   await wazuhToClosedPort(context.request);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
-  const pill = page.getByTestId("wazuh-pill").filter({ visible: true });
-  await expect(pill).toHaveAccessibleName("Wazuh forwarding: error", SEND_WAIT);
-  const clipped = await page.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Primary"]');
-    const capsule = document.querySelector('[data-testid="wazuh-pill"]')?.parentElement;
-    if (!nav || !capsule) return ["header parts missing"];
-    const capLeft = capsule.getBoundingClientRect().left;
-    return [...nav.querySelectorAll("a")]
-      .filter((a) => a.scrollWidth > a.clientWidth + 0.5 || a.getBoundingClientRect().right > capLeft + 0.5)
-      .map((a) => a.textContent);
-  });
-  expect(clipped, "nav labels cut off or under the capsule").toEqual([]);
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const pill = page.getByTestId("wazuh-pill").filter({ visible: true });
+    await expect(pill).toHaveAccessibleName("Wazuh forwarding: error", SEND_WAIT);
+    const clipped = await page.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label="Primary"]');
+      const capsule = document.querySelector('[data-testid="wazuh-pill"]')?.parentElement;
+      if (!nav || !capsule) return ["header parts missing"];
+      const capLeft = capsule.getBoundingClientRect().left;
+      return [...nav.querySelectorAll("a")]
+        .filter((a) => a.scrollWidth > a.clientWidth + 0.5 || a.getBoundingClientRect().right > capLeft + 0.5)
+        .map((a) => a.textContent);
+    });
+    expect(clipped, "nav labels cut off or under the capsule").toEqual([]);
+    const spill = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      width: window.innerWidth,
+      gearRight: document.querySelector('header a[aria-label="Settings"]')?.getBoundingClientRect().right ?? Infinity,
+    }));
+    expect(spill.scroll, "the page scrolls sideways").toBeLessThanOrEqual(spill.width);
+    expect(spill.gearRight, `the Settings gear is past the right edge at ${width}`).toBeLessThanOrEqual(spill.width);
+  }
 });

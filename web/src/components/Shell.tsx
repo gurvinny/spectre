@@ -143,7 +143,7 @@ function DesktopHeader() {
           );
         })}
       </nav>
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto min-w-0 flex items-center gap-3">
         <StatusCapsule />
         <button
           type="button"
