@@ -169,5 +169,127 @@ class TestTcp(unittest.TestCase):
         self.assertIsNone(fwd._tcp)
 
 
+def closed_port() -> int:
+    """A loopback UDP port that nothing listens on (bound, read, then closed)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+class TestRefusal(unittest.TestCase):
+    """A connected UDP socket hears ICMP port-unreachable; the state must not flap."""
+
+    def fwd_to(self, port: int, **kw) -> WazuhForwarder:
+        self.cfg = make_cfg(wazuh_enabled=True, wazuh_host="127.0.0.1",
+                            wazuh_port=port, wazuh_proto="udp")
+        return WazuhForwarder(self.cfg, **kw)
+
+    def send(self, fwd: WazuhForwarder) -> bool:
+        ok = fwd.send_summary({"fps": 1})
+        time.sleep(0.05)  # let the ICMP reply land before the next send
+        return ok
+
+    def test_refusal_is_steady_not_flapping(self):
+        fwd = self.fwd_to(closed_port())
+        self.assertTrue(self.send(fwd))
+        self.assertIsNone(fwd.last_error)
+        for n in range(1, 6):
+            # Each send finds the previous datagram refused, so each one went out.
+            self.assertFalse(self.send(fwd), f"send {n + 1}")
+            self.assertEqual(fwd.failures, n)
+            self.assertIn("refused", fwd.last_error.lower())
+
+    def test_refusal_clears_when_target_listens(self):
+        port = closed_port()
+        fwd = self.fwd_to(port)
+        for _ in range(3):
+            self.send(fwd)
+        sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sink.bind(("127.0.0.1", port))
+        sink.settimeout(2.0)
+        try:
+            self.assertFalse(self.send(fwd), "the last refused datagram is still reported")
+            self.assertTrue(self.send(fwd))
+            self.assertIsNone(fwd.last_error)
+            frames = [sink.recvfrom(65535)[0] for _ in range(2)]
+            self.assertEqual(len(frames), 2)
+        finally:
+            sink.close()
+
+    def test_threat_during_refusal_is_not_marked_sent(self):
+        fwd = self.fwd_to(closed_port())
+        self.send(fwd)
+        self.send(fwd)
+        self.assertFalse(fwd.send_threat(threat()))
+
+    def test_one_socket_reused_until_target_changes(self):
+        a, b = UdpSink(), UdpSink()
+        try:
+            fwd = self.fwd_to(a.port)
+            self.assertTrue(fwd.send_summary({}))
+            first = fwd._udp
+            self.assertIsNotNone(first)
+            for _ in range(2):
+                self.assertTrue(fwd.send_summary({}))
+                self.assertIs(fwd._udp, first)
+            self.cfg.values["wazuh_port"] = b.port
+            self.assertTrue(fwd.send_summary({}))
+            self.assertIsNot(fwd._udp, first)
+            self.assertIn("SUMMARY", b.recv())
+            for _ in range(3):
+                self.assertIn("SUMMARY", a.recv())
+        finally:
+            a.close()
+            b.close()
+
+    def test_unresolvable_host_is_an_error_and_recovers(self):
+        sink = UdpSink()
+        try:
+            fwd = self.fwd_to(sink.port)
+            self.cfg.values["wazuh_host"] = "nonexistent.invalid"
+            self.assertFalse(fwd.send_summary({}))
+            self.assertEqual(fwd.failures, 1)
+            self.assertTrue(fwd.last_error)
+            self.assertIsNone(fwd._udp)
+            self.cfg.values["wazuh_host"] = "127.0.0.1"
+            self.assertTrue(fwd.send_summary({}))
+            self.assertIsNone(fwd.last_error)
+            self.assertIn("SUMMARY", sink.recv())
+        finally:
+            sink.close()
+
+    def test_send_error_drops_the_socket(self):
+        # A send that raises (here: a datagram over the UDP size limit) drops the
+        # connected socket, so the next send reconnects and picks a fresh route.
+        sink = UdpSink()
+        try:
+            fwd = self.fwd_to(sink.port)
+            self.assertTrue(fwd.send_summary({}))
+            self.assertFalse(fwd.send_summary({"pad": "x" * 70000}))
+            self.assertEqual(fwd.failures, 1)
+            self.assertIsNone(fwd._udp)
+            self.assertTrue(fwd.send_summary({}))
+            self.assertIsNone(fwd.last_error)
+        finally:
+            sink.close()
+
+    def test_success_stamps_last_sent_at(self):
+        sink = UdpSink()
+        try:
+            fwd = self.fwd_to(sink.port, clock=lambda: 1000.0)
+            self.assertIsNone(fwd.last_sent_at)
+            self.assertTrue(fwd.send_summary({}))
+            self.assertEqual(fwd.last_sent_at, 1000.0)
+        finally:
+            sink.close()
+        fwd2 = self.fwd_to(closed_port(), clock=iter([1.0, 2.0, 3.0, 4.0]).__next__)
+        self.send(fwd2)
+        stamped = fwd2.last_sent_at
+        self.assertFalse(self.send(fwd2))
+        self.assertEqual(fwd2.last_sent_at, stamped, "a refused send is not a success")
+
+
 if __name__ == "__main__":
     unittest.main()

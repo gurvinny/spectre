@@ -21,7 +21,9 @@ Project: SPECTRE
 from __future__ import annotations
 
 import json
+import os
 import socket
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -59,14 +61,22 @@ class WazuhForwarder:
     Settings page can change host/port/proto/enabled without a restart.
     """
 
-    def __init__(self, cfg: Callable[[str, object], object], hostname: str = "spectre") -> None:
+    def __init__(self, cfg: Callable[[str, object], object], hostname: str = "spectre",
+                 clock: Callable[[], float] = time.time) -> None:
         self.cfg = cfg
         self.hostname = hostname
+        self.clock = clock
+        self._lock = threading.Lock()
         self._tcp: Optional[socket.socket] = None
         self._tcp_target: tuple[str, int] | None = None
+        # UDP stays connected so an ICMP port-unreachable reply is queued on the
+        # socket and read back before the next send.
+        self._udp: Optional[socket.socket] = None
+        self._udp_target: tuple[str, int] | None = None
         self.sent = 0
         self.failures = 0
         self.last_error: Optional[str] = None
+        self.last_sent_at: Optional[float] = None
 
     # ── Public API ─────────────────────────────────────────────────────
     def send_threat(self, t: Threat) -> bool:
@@ -97,24 +107,56 @@ class WazuhForwarder:
         frame = (f"<{pri}>1 {_rfc3339(time.time())} {self.hostname} {app} "
                  f"- {msgid} {sd} {body}")
         data = frame.encode("utf-8", "replace")
-        try:
-            if proto == "tcp":
-                self._send_tcp(host, port, data)
-            else:
-                self._send_udp(host, port, data)
+        with self._lock:
+            try:
+                refused = 0
+                if proto == "tcp":
+                    self._send_tcp(host, port, data)
+                else:
+                    refused = self._send_udp(host, port, data)
+            except OSError as exc:
+                self.failures += 1
+                self.last_error = str(exc)
+                self._reset_tcp()
+                self._reset_udp()
+                return False
             self.sent += 1
+            if refused:
+                # The previous datagram was refused (nothing listening). This one
+                # still went out, but the target is known to be refusing.
+                self.failures += 1
+                self.last_error = os.strerror(refused)
+                return False
             self.last_error = None
+            self.last_sent_at = self.clock()
             return True
-        except OSError as exc:
-            self.failures += 1
-            self.last_error = str(exc)
-            self._reset_tcp()
-            return False
 
-    def _send_udp(self, host: str, port: int, data: bytes) -> None:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    def _send_udp(self, host: str, port: int, data: bytes) -> int:
+        """Send on the connected socket; return the errno of a refusal left by
+        the previous datagram (0 if none). Reading SO_ERROR first consumes it, so
+        this datagram is still transmitted and the next send cannot flap to ok."""
+        if self._udp is None or self._udp_target != (host, port):
+            self._reset_udp()
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(2.0)
-            s.sendto(data, (host, port))
+            try:
+                s.connect((host, port))
+            except OSError:
+                s.close()
+                raise
+            self._udp, self._udp_target = s, (host, port)
+        err = self._udp.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+        self._udp.send(data)
+        return err
+
+    def _reset_udp(self) -> None:
+        if self._udp is not None:
+            try:
+                self._udp.close()
+            except OSError:
+                pass
+        self._udp = None
+        self._udp_target = None
 
     def _send_tcp(self, host: str, port: int, data: bytes) -> None:
         if self._tcp is None or self._tcp_target != (host, port):
