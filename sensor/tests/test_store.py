@@ -6,8 +6,8 @@ from unittest import mock
 from _support import TempDir, frame
 
 from spectre.models import Threat
-from spectre.query import parse_query
-from spectre.store import Store, _fts_match
+from spectre.query import fts_expression, parse_query
+from spectre.store import Store
 
 
 def device(mac, last_seen, **kw):
@@ -378,7 +378,7 @@ class TestSearch(StoreCase):
         self.store.add_known_network("TrustedHome", "11:22:33:44:55:66", None)
 
     def kinds(self, q):
-        return sorted({(r["kind"], r["ref"]) for r in self.store.search(q)})
+        return sorted({(r["kind"], r["ref"]) for r in self.store.search(q)["results"]})
 
     def test_partial_colonless_mac_prefix_finds_the_device(self):
         self.assertEqual(self.kinds("2a2fd0"), [("device", "2A:2F:D0:11:22:33")])
@@ -389,11 +389,82 @@ class TestSearch(StoreCase):
         self.assertEqual({k for k, _ in self.kinds("TrustedHome")}, {"known"})
 
     def test_hostile_query_is_neutralised(self):
-        self.assertEqual(_fts_match('x" OR 1=1; DROP TABLE devices; --'),
-                         "x* OR* 1* 1* DROP* TABLE* devices*")
-        self.assertEqual(self.store.search('"*NEAR('), [])
-        self.assertEqual(self.store.search(""), [])
+        self.assertEqual(fts_expression(parse_query('x" OR 1=1; DROP TABLE devices; --')),
+                         '("x"* AND "or"* AND "1"* AND "1"* AND "drop"* AND "table"* AND "devices"*)')
+        self.assertEqual(self.store.search('x" OR 1=1; DROP TABLE devices; --')["results"], [])
+        self.assertEqual(self.store.search('"*NEAR(')["results"], [])
+        self.assertEqual(self.store.search(""), {"results": [], "macs": []})
         self.assertEqual(len(self.store.list_devices()), 1)
+
+    def test_two_macs_each_returned(self):
+        self.assertEqual(
+            {r for k, r in self.kinds("2A:2F:D0:11:22:33, 00-00-5e-00-53-01") if k in ("device", "ap")},
+            {"2A:2F:D0:11:22:33", "00:00:5E:00:53:01"})
+
+    def test_one_mac_not_reordered_octets(self):
+        self.store.upsert_devices([device("00:00:5E:00:53:01", 100),
+                                   device("53:01:00:00:5E:00", 100)])
+        refs = {r for k, r in self.kinds("00:00:5E:00:53:01") if k in ("device", "ap")}
+        self.assertEqual(refs, {"00:00:5E:00:53:01"})
+
+    def test_oui_prefix(self):
+        self.store.upsert_devices([device("00:00:5E:00:53:77", 100)])
+        refs = {r for k, r in self.kinds("00:00:5e") if k == "device"}
+        self.assertEqual(refs, {"00:00:5E:00:53:77"})
+        self.assertIn(("ap", "00:00:5E:00:53:01"), self.kinds("00:00:5e"))
+
+    def test_inventory_first_with_list(self):
+        bssids = [f"00:00:5E:00:54:{i:02X}" for i in range(10)]
+        # Long SSIDs make the AP rows rank below the short threat rows, so plain
+        # rank order would let the threats crowd the APs out of the limit.
+        long_ssid = " ".join(f"word{w}" for w in range(40))
+        self.store.upsert_aps([ap(b, 100, ssid=f"{long_ssid} {i}") for i, b in enumerate(bssids)])
+        for b in bssids:
+            for n in range(3):
+                self.store.insert_threat(Threat(ts=200 + n, rule="t", severity="high",
+                                                title="T", bssid=b))
+        plain = self.store._search_fts(fts_expression(parse_query(" ".join(bssids))), 20, False)
+        self.assertLess(len([r for r in plain if r["kind"] == "ap"]), 10,
+                        "fixture: rank alone must crowd APs out, or this test proves nothing")
+        res = self.store.search(" ".join(bssids))["results"]
+        self.assertLessEqual(len(res), 50)
+        self.assertEqual({r["ref"] for r in res if r["kind"] == "ap"}, set(bssids))
+        kinds = [r["kind"] for r in res]
+        self.assertIn("threat", kinds)
+        self.assertLess(max(i for i, k in enumerate(kinds) if k == "ap"),
+                        min(i for i, k in enumerate(kinds) if k == "threat"))
+
+    def test_limit_grows_with_the_list(self):
+        macs = [f"00:00:5E:00:55:{i:02X}" for i in range(30)]
+        self.store.upsert_devices([device(m, 100) for m in macs])
+        self.assertEqual(len(self.store.search(" ".join(macs))["results"]), 30)
+        self.assertEqual(len(self.store.search(" ".join(macs), limit=5)["results"]), 30)
+        many = [f"00:00:5E:00:56:{i:02X}" for i in range(60)]
+        self.store.upsert_devices([device(m, 100) for m in many])
+        self.assertEqual(len(self.store.search(" ".join(many))["results"]), 50)
+
+    def test_punctuated_ssid(self):
+        self.store.upsert_aps([ap("00:00:5E:00:53:B0", 100, ssid="Bob's Net")])
+        self.assertIn(("ap", "00:00:5E:00:53:B0"), self.kinds("bob's"))
+        self.store._fts = False
+        self.assertIn(("ap", "00:00:5E:00:53:B0"), self.kinds("bob's"))
+
+    def test_like_fallback_list(self):
+        self.store.upsert_devices([device("00:00:5E:00:53:01", 100),
+                                   device("53:01:00:00:5E:00", 100)])
+        self.store._fts = False
+        self.assertEqual(
+            {r for k, r in self.kinds("2a:2f:d0:11:22:33 00:00:5e:00:53:01") if k == "device"},
+            {"2A:2F:D0:11:22:33", "00:00:5E:00:53:01"})
+        self.assertEqual({r for k, r in self.kinds("00:00:5E:00:53:01") if k == "device"},
+                         {"00:00:5E:00:53:01"})
+        # A partial MAC is a prefix in the fallback too, as in FTS.
+        self.assertEqual({r for k, r in self.kinds("53:01") if k == "device"},
+                         {"53:01:00:00:5E:00"})
+
+    def test_macs_echoed(self):
+        self.assertEqual(self.store.search("AA:BB:CC:DD:EE:FF x")["macs"], ["aabbccddeeff"])
+        self.assertEqual(self.store.search("examplenet")["macs"], [])
 
     def test_purged_device_leaves_the_index(self):
         self.store.prune_inventory(1, 10**9, [])

@@ -32,7 +32,7 @@ import urllib.parse
 from typing import Any, Iterable, Optional
 
 from .models import FRAME_COLUMNS, Event, Threat, SEVERITY
-from .query import Query
+from .query import Query, fts_expression, parse_query
 
 log = logging.getLogger(__name__)
 
@@ -285,12 +285,6 @@ def _known_index(ssid: Optional[str], bssid: Optional[str],
                  band: Optional[str]) -> tuple[str, str, str, str]:
     return (f"{ssid or ''} {bssid or ''} {_norm(bssid)}".strip(),
             ssid or bssid or "known", bssid or "any BSSID", band or "")
-
-
-def _fts_match(query: str) -> str:
-    """Turn free text into a safe FTS5 prefix query (guards against injection)."""
-    tokens = re.findall(r"[A-Za-z0-9]+", query)
-    return " ".join(f"{t}*" for t in tokens if t)
 
 
 class Store:
@@ -883,40 +877,66 @@ class Store:
         except sqlite3.Error:
             log.exception("search reindex failed")
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
-        query = (query or "").strip()
-        if not query:
-            return []
+    def search(self, query: str, limit: int = 20) -> dict:
+        """Global search. A list of MACs returns one row per MAC (devices and APs
+        first, then detections and allowlist entries in the room left); a single
+        term or free text keeps FTS rank order. ``macs`` echoes the parsed MACs."""
+        q = parse_query(query)
+        out: dict = {"results": [], "macs": list(q.macs)}
+        if not (q.macs or q.text):
+            return out
+        limit = min(50, max(limit, len(q.macs)))
         if self._fts:
-            match = _fts_match(query)
+            match = fts_expression(q)
             if match:
                 try:
-                    rows = self._read().execute(
-                        "SELECT kind,ref,label,sub,band FROM search_fts "
-                        "WHERE search_fts MATCH ? ORDER BY rank LIMIT ?",
-                        (match, limit)).fetchall()
-                    return [dict(r) for r in rows]
+                    out["results"] = self._search_fts(match, limit, len(q.macs) >= 2)
+                    return out
                 except sqlite3.Error:
                     log.exception("FTS search failed — using LIKE fallback")
-        return self._search_like(query, limit)
+        out["results"] = self._search_like(q, limit)
+        return out
 
-    def _search_like(self, query: str, limit: int) -> list[dict]:
-        like = "%" + query.replace("%", "").replace("_", "") + "%"
+    def _search_fts(self, match: str, limit: int, inventory_first: bool) -> list[dict]:
+        sql = ("SELECT kind,ref,label,sub,band FROM search_fts "
+               "WHERE search_fts MATCH ?{} ORDER BY rank LIMIT ?")
+        db = self._read()
+        if not inventory_first:
+            return [dict(r) for r in db.execute(sql.format(""), (match, limit))]
+        rows = [dict(r) for r in db.execute(
+            sql.format(" AND kind IN ('device','ap')"), (match, limit))]
+        if len(rows) < limit:
+            rows += [dict(r) for r in db.execute(
+                sql.format(" AND kind NOT IN ('device','ap')"), (match, limit - len(rows)))]
+        return rows
+
+    def _search_like(self, q: Query, limit: int) -> list[dict]:
+        """No-FTS5 fallback over devices and APs: MAC terms as a prefix of the
+        colon-stripped key, OR'd; text terms (``%``/``_`` dropped) as substrings,
+        AND'd."""
         out: list[dict] = []
-        for r in self._read().execute(
-                "SELECT mac,last_ssid,bands FROM devices "
-                "WHERE mac LIKE ? OR last_ssid LIKE ? "
-                "ORDER BY last_seen DESC LIMIT ?", (like, like, limit)):
-            out.append({"kind": "device", "ref": r["mac"],
-                        "label": r["last_ssid"] or r["mac"], "sub": r["mac"],
-                        "band": r["bands"]})
-        for r in self._read().execute(
-                "SELECT bssid,ssid,band FROM access_points "
-                "WHERE bssid LIKE ? OR ssid LIKE ? "
-                "ORDER BY last_seen DESC LIMIT ?", (like, like, limit)):
-            out.append({"kind": "ap", "ref": r["bssid"],
-                        "label": r["ssid"] or r["bssid"], "sub": r["bssid"],
-                        "band": r["band"]})
+        for table, key, ssid, cols, kind in (
+                ("devices", "mac", "last_ssid", "mac,last_ssid,bands", "device"),
+                ("access_points", "bssid", "ssid", "bssid,ssid,band", "ap")):
+            ors, args = [], []
+            for m in q.macs:
+                ors.append(f"{_norm_sql(key)} LIKE ?"); args.append(f"{m}%")
+            texts = [t.replace("%", "").replace("_", "") for t in q.text]
+            texts = [t for t in texts if t]
+            if texts:
+                ors.append("(" + " AND ".join(
+                    f"({key} LIKE ? OR {ssid} LIKE ? OR {_norm_sql(key)} LIKE ?)"
+                    for _ in texts) + ")")
+                for t in texts:
+                    args.extend([f"%{t}%"] * 3)
+            if not ors:
+                continue
+            for r in self._read().execute(
+                    f"SELECT {cols} FROM {table} WHERE {' OR '.join(ors)} "
+                    "ORDER BY last_seen DESC LIMIT ?", (*args, limit)):
+                ref, label = r[key], r[ssid]
+                out.append({"kind": kind, "ref": ref, "label": label or ref, "sub": ref,
+                            "band": r["bands"] if kind == "device" else r["band"]})
         return out[:limit]
 
     def prune_inventory(self, device_purge_seconds: float, ap_purge_seconds: float,

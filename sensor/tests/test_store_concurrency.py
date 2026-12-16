@@ -99,7 +99,7 @@ class TestReadsDoNotWaitForWrites(Case):
         try:
             done, r = run_in_thread(lambda: (
                 len(self.store.list_devices()), self.store.get_config("deauth_threshold"),
-                self.store.get_session("tok")["username"], len(self.store.search("ExampleNet")),
+                self.store.get_session("tok")["username"], len(self.store.search("ExampleNet")["results"]),
                 self.store.recent_frames(), self.store.latest_board_events(),
                 self.store.count_threats_since(0)))
         finally:
