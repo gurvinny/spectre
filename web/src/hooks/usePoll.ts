@@ -1,7 +1,8 @@
 /**
  * Simple polling hook for REST endpoints (devices, APs, threat history…).
- * Only the newest request's response is applied: when the path changes (a new
- * search or filter), a slow reply for the old path can no longer land after it.
+ * Replies apply in order and only for the current path: when the path changes
+ * (a new search or filter), a slow reply for the old path can no longer land
+ * after it, and on a slow link same-path replies still land (see sequencer.ts).
  * Author: gurvinny
  */
 "use client";
@@ -19,22 +20,24 @@ export function usePoll<T>(path: string, intervalMs = 5000) {
 
   const refresh = useCallback(async () => {
     const n = seq.current.next();
-    const live = () => mounted.current && seq.current.isLatest(n);
     try {
       const res = await api.get<T>(path);
-      if (live()) {
+      if (mounted.current && seq.current.accept(n)) {
         setData(res);
         setError(null);
+        setLoading(false);
       }
     } catch (e) {
-      if (live() && e instanceof ApiError) setError(e);
-    } finally {
-      if (live()) setLoading(false);
+      if (mounted.current && seq.current.accept(n)) {
+        if (e instanceof ApiError) setError(e);
+        setLoading(false);
+      }
     }
   }, [path]);
 
   useEffect(() => {
     mounted.current = true;
+    seq.current.newPath();
     refresh();
     const id = setInterval(refresh, intervalMs);
     return () => {
