@@ -1,4 +1,5 @@
 """RFC 5424 forwarder to Wazuh. Author: gurvinny"""
+import errno
 import json
 import os
 import re
@@ -205,6 +206,7 @@ class TestRefusal(unittest.TestCase):
     def test_refusal_clears_when_target_listens(self):
         port = closed_port()
         fwd = self.fwd_to(port)
+        fwd.refusal_grace_s = 0.01  # loopback ICMP is immediate; sends here are 50 ms apart
         for _ in range(3):
             self.send(fwd)
         sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -377,6 +379,94 @@ class TestState(unittest.TestCase):
             self.assertEqual(st["sent"], 1, "existing keys are kept")
         finally:
             sink.close()
+
+
+class FakeUdp:
+    """A stand-in connected UDP socket: scripted SO_ERROR values and send() raises."""
+
+    def __init__(self, errors=(), raise_on_send=()):
+        self.errors = list(errors)
+        self.raises = list(raise_on_send)
+        self.sent: list[bytes] = []
+        self.closed = False
+
+    def settimeout(self, _t):
+        pass
+
+    def connect(self, addr):
+        self.addr = addr
+
+    def getsockopt(self, *_a):
+        return self.errors.pop(0) if self.errors else 0
+
+    def send(self, data):
+        if self.raises and self.raises.pop(0):
+            raise ConnectionRefusedError(111, "Connection refused")
+        self.sent.append(data)
+        return len(data)
+
+    def close(self):
+        self.closed = True
+
+
+class TestRefusalTiming(unittest.TestCase):
+    """Refusals over a real network: ICMP comes back one round trip after the send."""
+
+    def setUp(self):
+        self.now = [100.0]
+        self.socks: list[FakeUdp] = []
+        self.script: list[FakeUdp] = []
+
+    def fwd(self, *socks: FakeUdp) -> WazuhForwarder:
+        self.script = list(socks)
+
+        def factory():
+            sock = self.script.pop(0) if self.script else FakeUdp()
+            self.socks.append(sock)
+            return sock
+
+        cfg = make_cfg(wazuh_enabled=True, wazuh_host="127.0.0.1", wazuh_port=5140, wazuh_proto="udp")
+        return WazuhForwarder(cfg, clock=lambda: self.now[0], socket_factory=factory)
+
+    def test_burst_inside_rtt_keeps_error(self):
+        fwd = self.fwd(FakeUdp(errors=[0, errno.ECONNREFUSED]))
+        self.assertTrue(fwd.send_summary({}))
+        self.assertFalse(fwd.send_summary({}), "the first datagram was refused")
+        # A burst: the next send finds no refusal only because its ICMP is still in flight.
+        self.assertFalse(fwd.send_threat(threat()))
+        self.assertIsNotNone(fwd.last_error)
+        self.assertEqual(fwd.status()["state"], "error")
+        self.now[0] += 1.5  # longer than any round trip: a clean socket now means clean
+        self.assertTrue(fwd.send_summary({}))
+        self.assertIsNone(fwd.last_error)
+
+    def test_refusal_raised_by_send_is_recorded_and_retried(self):
+        sock = FakeUdp(raise_on_send=[True])
+        fwd = self.fwd(sock)
+        self.assertFalse(fwd.send_summary({}))
+        self.assertIn("refused", fwd.last_error.lower())
+        self.assertIs(fwd._udp, sock, "the socket is kept, not dropped")
+        self.assertEqual(len(sock.sent), 1, "the datagram still went out")
+
+    def test_refusal_reconnects_to_re_resolve(self):
+        first = FakeUdp(errors=[0, errno.ECONNREFUSED])
+        fwd = self.fwd(first)
+        fwd.send_summary({})
+        fwd.send_summary({})
+        self.assertTrue(first.closed, "a refused target is looked up again")
+        self.assertEqual(len(self.socks), 2)
+        self.assertEqual((len(first.sent), len(self.socks[1].sent)), (1, 1))
+
+    def test_socket_reopened_after_max_age(self):
+        fwd = self.fwd()
+        fwd.send_summary({})
+        self.now[0] += 299
+        fwd.send_summary({})
+        self.assertEqual(len(self.socks), 1)
+        self.now[0] += 2
+        fwd.send_summary({})
+        self.assertEqual(len(self.socks), 2, "an old socket is reopened so a moved name re-resolves")
+        self.assertTrue(self.socks[0].closed)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ Project: SPECTRE
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import socket
@@ -80,6 +81,10 @@ def forward_state(*, enabled: bool, host: str, last_error: Optional[str],
     return "ok", None
 
 
+def _udp_socket() -> socket.socket:
+    return socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
 class WazuhForwarder:
     """Runtime-configurable syslog client.
 
@@ -88,7 +93,8 @@ class WazuhForwarder:
     """
 
     def __init__(self, cfg: Callable[[str, object], object], hostname: str = "spectre",
-                 clock: Callable[[], float] = time.time) -> None:
+                 clock: Callable[[], float] = time.time,
+                 socket_factory: Callable[[], socket.socket] = _udp_socket) -> None:
         self.cfg = cfg
         self.hostname = hostname
         self.clock = clock
@@ -99,6 +105,12 @@ class WazuhForwarder:
         # socket and read back before the next send.
         self._udp: Optional[socket.socket] = None
         self._udp_target: tuple[str, int] | None = None
+        self._udp_factory = socket_factory
+        self._udp_opened_at = 0.0
+        self._udp_last_tx: Optional[float] = None
+        # A clean socket only proves the previous datagram was accepted once its
+        # ICMP reply has had time to come back (far longer than any LAN/WAN RTT).
+        self.refusal_grace_s = 1.0
         self.sent = 0
         self.failures = 0
         self.last_error: Optional[str] = None
@@ -165,12 +177,14 @@ class WazuhForwarder:
                  f"- {msgid} {sd} {body}")
         data = frame.encode("utf-8", "replace")
         with self._lock:
+            now = self.clock()
+            prev_tx: Optional[float] = None
             try:
                 refused = 0
                 if proto == "tcp":
                     self._send_tcp(host, port, data)
                 else:
-                    refused = self._send_udp(host, port, data)
+                    refused, prev_tx = self._send_udp(host, port, data, now)
             except OSError as exc:
                 self.failures += 1
                 self.last_error = str(exc)
@@ -184,27 +198,53 @@ class WazuhForwarder:
                 self.failures += 1
                 self.last_error = os.strerror(refused)
                 return False
+            if (self.last_error is not None and prev_tx is not None
+                    and now - prev_tx < self.refusal_grace_s):
+                # Sent in a burst after a refusal: the previous datagram's ICMP
+                # may still be on its way, so a clean socket proves nothing yet.
+                return False
             self.last_error = None
-            self.last_sent_at = self.clock()
+            self.last_sent_at = now
             return True
 
-    def _send_udp(self, host: str, port: int, data: bytes) -> int:
-        """Send on the connected socket; return the errno of a refusal left by
-        the previous datagram (0 if none). Reading SO_ERROR first consumes it, so
-        this datagram is still transmitted and the next send cannot flap to ok."""
-        if self._udp is None or self._udp_target != (host, port):
-            self._reset_udp()
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.settimeout(2.0)
-            try:
-                s.connect((host, port))
-            except OSError:
-                s.close()
-                raise
-            self._udp, self._udp_target = s, (host, port)
+    UDP_MAX_AGE_S = 300.0   # reopen now and then, so a moved DNS name is looked up again
+
+    def _open_udp(self, host: str, port: int, now: float) -> None:
+        self._reset_udp()
+        s = self._udp_factory()
+        s.settimeout(2.0)
+        try:
+            s.connect((host, port))   # resolves the name
+        except OSError:
+            s.close()
+            raise
+        self._udp, self._udp_target, self._udp_opened_at = s, (host, port), now
+
+    def _send_udp(self, host: str, port: int, data: bytes,
+                  now: float) -> tuple[int, Optional[float]]:
+        """Send on the connected socket. Returns the errno of a refusal of an
+        earlier datagram (0 if none) and when this socket last transmitted
+        before this send (None if it had not).
+
+        Reading SO_ERROR first consumes a pending refusal, so this datagram is
+        still transmitted and the next send cannot flap to ok. A refusal also
+        reopens the socket, which looks the name up again."""
+        if (self._udp is None or self._udp_target != (host, port)
+                or now - self._udp_opened_at > self.UDP_MAX_AGE_S):
+            self._open_udp(host, port, now)
         err = self._udp.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
-        self._udp.send(data)
-        return err
+        if err:
+            self._open_udp(host, port, now)
+        prev = self._udp_last_tx
+        try:
+            self._udp.send(data)
+        except ConnectionRefusedError:
+            # The reply landed between SO_ERROR and send(): the same refusal,
+            # consumed by send() instead. Record it and send this datagram again.
+            err = errno.ECONNREFUSED
+            self._udp.send(data)
+        self._udp_last_tx = now
+        return err, prev
 
     def _reset_udp(self) -> None:
         if self._udp is not None:
@@ -214,6 +254,7 @@ class WazuhForwarder:
                 pass
         self._udp = None
         self._udp_target = None
+        self._udp_last_tx = None
 
     def _send_tcp(self, host: str, port: int, data: bytes) -> None:
         if self._tcp is None or self._tcp_target != (host, port):

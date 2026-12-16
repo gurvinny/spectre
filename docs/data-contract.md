@@ -262,8 +262,11 @@ The rules apply in order:
 **What `ok` means.** UDP has no receipt, so `ok` means *sending*, not *delivered*. The UDP socket
 stays connected so the kernel reports an ICMP port-unreachable reply. The forwarder reads that
 before each send, records it, and still transmits, so a refusal shows one send late (at most one
-summary interval) and holds steady until a send finds none pending. A firewall that drops
-silently still reads `ok`. Changing the host, port, protocol or the enabled switch resets
+summary interval) and holds steady until a send finds none pending. A send that finds the socket
+clean less than a second after the previous one does not clear an error, because that datagram's
+reply may still be in flight (bursts of threats). A refusal reopens the socket, which looks a DNS
+name up again, and the socket is also reopened every 5 minutes. A firewall that drops silently
+still reads `ok`. Changing the host, port, protocol or the enabled switch resets
 `last_error` and the age.
 
 _Author: gurvinny · Project: SPECTRE_
