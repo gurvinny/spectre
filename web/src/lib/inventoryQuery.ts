@@ -126,3 +126,16 @@ export function openAllTarget(macs: string[], results: SearchResult[], q: string
   const tab: Tab = inventory.length > 0 && inventory.every((r) => r.kind === "ap") ? "aps" : "devices";
   return `/inventory${toInventoryParams({ ...DEFAULT_INV, tab, scope: "all", q })}`;
 }
+
+/**
+ * The optimistic view state after the URL changes. `ours` holds every query
+ * string this page has asked router.replace for. An older write of ours landing
+ * late keeps the newer choice on screen; the pending state's own URL settles it;
+ * a URL we never wrote (back/forward, a pasted link) replaces it.
+ */
+export function nextPending(pending: InvState | null, fromUrl: InvState, ours: ReadonlySet<string>): InvState | null {
+  if (!pending) return null;
+  const url = toInventoryParams(fromUrl);
+  if (url === toInventoryParams(pending) || !ours.has(url)) return null;
+  return pending;
+}

@@ -33,4 +33,10 @@ export const MUTATIONS = [
   ["open-all-wrong-tab", 'inventory.every((r) => r.kind === "ap")', 'inventory.some((r) => r.kind === "ap")',
    "openAllTarget"],
   ["open-all-empty-is-aps", "inventory.length > 0 && inventory.every(", "inventory.every(", "openAllTarget"],
+  ["pending-never-settles", "  if (url === toInventoryParams(pending) || !ours.has(url)) return null;",
+   "  if (!ours.has(url)) return null;", "nextPending holds until its own URL lands, and yields to a URL it did not write"],
+  ["pending-blocks-external", "  if (url === toInventoryParams(pending) || !ours.has(url)) return null;",
+   "  if (url === toInventoryParams(pending)) return null;", "nextPending holds until its own URL lands, and yields to a URL it did not write"],
+  ["pending-clears-on-any", "  if (url === toInventoryParams(pending) || !ours.has(url)) return null;\n  return pending;",
+   "  return null;", "nextPending holds until its own URL lands, and yields to a URL it did not write"],
 ];

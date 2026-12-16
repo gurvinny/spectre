@@ -20,7 +20,7 @@ import { InventoryControls } from "@/components/inventory/InventoryControls";
 import { CoverageLine } from "@/components/inventory/CoverageLine";
 import { rssiColor, timeAgo, bandColor } from "@/lib/format";
 import {
-  activeFilterCount, apiPath, parseInventoryParams, toInventoryParams,
+  activeFilterCount, apiPath, nextPending, parseInventoryParams, toInventoryParams,
   type InvState, type Scope, type Tab,
 } from "@/lib/inventoryQuery";
 import type { AccessPoint, AccessPointsResponse, Device, DevicesResponse } from "@/lib/types";
@@ -51,16 +51,22 @@ function Inventory() {
   // router.replace lands a beat later; until it does, show the choice just made, so a
   // controlled radio or checkbox never flips back for a frame.
   const [pending, setPending] = useState<InvState | null>(null);
-  useEffect(() => setPending(null), [fromUrl]);
+  const ours = useRef(new Set<string>());
+  useEffect(() => setPending((p) => nextPending(p, fromUrl, ours.current)), [fromUrl]);
+  useEffect(() => {
+    if (pending === null) ours.current.clear();
+  }, [pending]);
   const state = pending ?? fromUrl;
 
   const write = useCallback(
     (patch: Partial<InvState>) => {
       const next = { ...state, ...patch };
       if (next.tab === "devices" && next.sort === "beacons") next.sort = "recent";
+      const qs = toInventoryParams(next);
+      ours.current.add(qs);
       setPending(next);
       // replace, not push: a filter change or keystroke is not a step for the back button.
-      router.replace(pathname + toInventoryParams(next), { scroll: false });
+      router.replace(pathname + qs, { scroll: false });
     },
     [state, router, pathname],
   );

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InventoryCoverage, SearchResult } from "@/lib/types";
 import {
-  DEFAULT_INV, activeFilterCount, apiPath, coverageText, formatMac, openAllTarget,
+  DEFAULT_INV, activeFilterCount, apiPath, coverageText, formatMac, nextPending, openAllTarget,
   otherTabText, parseInventoryParams, pasteAsLine, toInventoryParams,
   type InvState,
 } from "@/lib/inventoryQuery";
@@ -119,4 +119,17 @@ test("openAllTarget", () => {
     "/inventory?scope=all&q=AA%3ABB%3ACC%3ADD%3AEE%3AFF+11%3A22%3A33%3A44%3A55%3A66");
   assert.equal(openAllTarget(["aabbccddeeff", "112233445566"], [r("threat", "1")], q),
     "/inventory?tab=devices&scope=all&q=AA%3ABB%3ACC%3ADD%3AEE%3AFF+11%3A22%3A33%3A44%3A55%3A66");
+});
+
+test("nextPending holds until its own URL lands, and yields to a URL it did not write", () => {
+  const first: InvState = { ...DEFAULT_INV, band: "5" };
+  const second: InvState = { ...first, trusted: true };
+  const ours = new Set([toInventoryParams(first), toInventoryParams(second)]);
+  // An older write of ours lands first: keep showing the newer choice.
+  assert.equal(nextPending(second, first, ours), second);
+  // Its own URL lands: settled.
+  assert.equal(nextPending(second, second, ours), null);
+  // A URL we never wrote (back/forward, a pasted link): it wins.
+  assert.equal(nextPending(second, { ...DEFAULT_INV, scope: "all" }, ours), null);
+  assert.equal(nextPending(null, first, ours), null);
 });
