@@ -20,6 +20,8 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { EXPERIMENTAL, visibleNav } from "@/lib/flags";
 import { useModKey } from "@/hooks/useModKey";
+import { WazuhTooltip, WAZUH_DOT } from "@/components/WazuhStatus";
+import { WAZUH_WORD, capsuleText, wazuhView, type WazuhView } from "@/lib/wazuh";
 
 const NAV_ALL = [
   { href: "/", label: "Command Center", icon: Radar },
@@ -53,9 +55,23 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Link state: ARMED when the stream is live, otherwise what it is doing. */
-function LinkPill() {
-  const { conn } = useLive();
+const WAZUH_TINT: Record<WazuhView, string> = {
+  ok: "bg-primary-soft text-primary",
+  stale: "bg-warning-soft text-warning",
+  error: "bg-high-soft text-critical",
+  off: "bg-field text-muted",
+  waiting: "bg-field text-muted",
+  unknown: "bg-field text-muted",
+};
+
+/**
+ * Link state and Wazuh forwarding in one capsule. The left half is ARMED when
+ * the stream is live, otherwise what it is doing; the right half is the
+ * sensor's forwarding state and leads to Settings > Wazuh.
+ */
+function StatusCapsule({ phone = false }: { phone?: boolean }) {
+  const { conn, overview } = useLive();
+  const pathname = usePathname();
   const live = conn === "live";
   const label = live ? "ARMED" : conn === "connecting" ? "LINKING" : "LINK DOWN";
   const tone = live
@@ -63,17 +79,40 @@ function LinkPill() {
     : conn === "connecting"
       ? "bg-warning-soft text-warning"
       : "bg-high-soft text-critical";
+  const status = overview?.wazuh;
+  const view = wazuhView(status, live);
+  const text = capsuleText(view, phone);
   return (
-    <span
-      role="status"
-      aria-live="polite"
-      className={cn(
-        "inline-flex items-center gap-1.5 h-7 px-2.5 xl:px-3.5 rounded-[0.375rem] font-mono text-xs font-medium whitespace-nowrap",
-        tone,
-      )}
-    >
-      <span className={cn("w-1.5 h-1.5 rounded-full bg-current max-[359px]:hidden", live && "armed-dot")} aria-hidden="true" />
-      {label}
+    <span className="inline-flex items-stretch h-7 font-mono text-xs font-medium whitespace-nowrap">
+      <span
+        role="status"
+        aria-live="polite"
+        className={cn("inline-flex items-center gap-1.5 px-2.5 xl:px-3.5 rounded-l-[0.375rem]", tone)}
+      >
+        <span className={cn("w-1.5 h-1.5 rounded-full bg-current max-[359px]:hidden", live && "armed-dot")} aria-hidden="true" />
+        {label}
+      </span>
+      <Link
+        href="/settings#wazuh"
+        data-testid="wazuh-pill"
+        aria-label={`Wazuh forwarding: ${WAZUH_WORD[view].toLowerCase()}`}
+        onClick={(e) => {
+          // Already on Settings: a hash-only push does not fire hashchange, so set it directly.
+          if (pathname === "/settings") {
+            e.preventDefault();
+            window.location.hash = "wazuh";
+          }
+        }}
+        className={cn(
+          "group relative inline-flex items-center gap-1.5 rounded-r-[0.375rem] border-l border-[var(--spectre-chrome)]",
+          phone ? "px-2" : "px-3",
+          WAZUH_TINT[view],
+        )}
+      >
+        <span className={cn("w-1.5 h-1.5 rounded-full", WAZUH_DOT[view])} aria-hidden="true" />
+        {text && <span className={cn(phone && "max-[359px]:hidden")} aria-hidden="true">{text}</span>}
+        {!phone && <WazuhTooltip view={view} status={status} />}
+      </Link>
     </span>
   );
 }
@@ -105,7 +144,7 @@ function DesktopHeader() {
         })}
       </nav>
       <div className="ml-auto flex items-center gap-3">
-        <LinkPill />
+        <StatusCapsule />
         <button
           type="button"
           onClick={openSearch}
@@ -148,7 +187,7 @@ function MobileHeader({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => v
       <Link href="/" aria-label="SPECTRE Command Center" className="shrink-0 flex items-center">
         <SpectreLockup height={24} />
       </Link>
-      <LinkPill />
+      <StatusCapsule phone />
       <div className="ml-auto flex items-center gap-1.5">
         <button type="button" onClick={openSearch} aria-label="Search" className={icon}>
           <Search size={20} strokeWidth={2.5} aria-hidden="true" />

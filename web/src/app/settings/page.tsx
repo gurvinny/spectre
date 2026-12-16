@@ -12,6 +12,9 @@ import {
 import { api } from "@/lib/api";
 import { usePoll } from "@/hooks/usePoll";
 import { Panel, Pill, Screen } from "@/components/ui";
+import { useLive } from "@/components/LiveProvider";
+import { WazuhStatusRow } from "@/components/WazuhStatus";
+import { wazuhView } from "@/lib/wazuh";
 import { PeakMark, SpectreLockup } from "@/components/SpectreMark";
 import { useTheme } from "@/components/ThemeProvider";
 import { THEMES } from "@/lib/theme";
@@ -31,6 +34,7 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Settings | null>(null);
   const [saved, setSaved] = useState(false);
   const [section, setSection] = useState<string>(DEFAULT_SECTION);
+  const { conn, overview } = useLive();
 
   useEffect(() => {
     if (data?.settings && !draft) setDraft(data.settings);
@@ -144,6 +148,13 @@ export default function SettingsPage() {
                 sub="Detections and periodic summaries as RFC 5424 syslog."
                 bodyClassName="settings-body"
               >
+                <Rows single>
+                  <WazuhStatusRow
+                    view={wazuhView(overview?.wazuh, conn === "live")}
+                    status={overview?.wazuh}
+                    dirty={dirtyIds.has("wazuh")}
+                  />
+                </Rows>
                 <Rows single>
                   <Toggle label="Forward to Wazuh" hint="send detections and summaries" k="wazuh_enabled" v={!!draft.wazuh_enabled} set={set} />
                 </Rows>

@@ -18,6 +18,7 @@ import {
 } from "three";
 import { SENSOR_TOP } from "@/lib/viz3d/layout";
 import type { Sensor, WazuhStatus } from "@/lib/types";
+import { ringLevel } from "@/lib/wazuh";
 import { getHaloTexture } from "@/lib/viz3d/textures";
 import { useThemeColors3d } from "@/hooks/viz3d/useThemeColors3d";
 import { useQuality, useContinuousMotion } from "./QualityProvider";
@@ -133,24 +134,25 @@ function WazuhRing({
   }, [wazuh.sent]);
 
   // Target color/intensity by SIEM health.
-  const unhealthy = wazuh.failures > 0 || !!wazuh.last_error;
-  const base = !wazuh.enabled
-    ? { color: colors.inkMute, op: 0.15 }
-    : unhealthy
-      ? { color: colors.alert, op: 0.5 }
-      : { color: colors.phosphor, op: 0.35 };
+  // The sensor's forwarding state, the same one the top bar shows.
+  const level = ringLevel(wazuh);
+  const base =
+    level === "alert" ? { color: colors.alert, op: 0.5 }
+    : level === "warn" ? { color: colors.amber, op: 0.45 }
+    : level === "healthy" ? { color: colors.phosphor, op: 0.35 }
+    : { color: colors.inkMute, op: 0.15 };
 
   useFrame(({ clock }) => {
     if (rotate && ref.current) ref.current.rotation.z += 0.003;
     const mat = matRef.current;
     if (!mat) return;
     const bright =
-      wazuh.enabled && !unhealthy && Date.now() / 1000 - bumpAt.current < 5 ? 0.6 : base.op;
+      level === "healthy" && Date.now() / 1000 - bumpAt.current < 5 ? 0.6 : base.op;
     scratch.copy(base.color);
     mat.color.copy(scratch);
     mat.opacity = bright;
     // subtle idle shimmer only when healthy + rotating
-    if (rotate && wazuh.enabled && !unhealthy) {
+    if (rotate && level === "healthy") {
       mat.opacity = bright + 0.05 * Math.sin(clock.elapsedTime * 2);
     }
   });
