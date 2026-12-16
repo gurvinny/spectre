@@ -1,9 +1,11 @@
 /**
  * Inventory tables: the sticky column header sits flush with the top of the
- * scrolling body, so rows never show above it while scrolling.
+ * scrolling body; sort, band and trusted/muted filters run on the sensor and live
+ * in the URL; a pasted MAC list returns one row per MAC with coverage; the phone
+ * sort sheet sits above the tab bar; global search opens a MAC list in Inventory.
  * Author: gurvinny
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const PASSWORD = "ci-browser-qa-password";
 const API = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8100";
@@ -33,3 +35,198 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }])
     expect(gap, "space above the sticky header where rows would show").toBeLessThanOrEqual(1);
   });
 }
+
+/* ── sort, filters, MAC lists (#197, #204) ── */
+
+const ABSENT = "0A:0B:0C:0D:0E:0F";
+
+/** One render's worth of a column, read in a single pass. */
+async function column(page: Page, index: number): Promise<string[]> {
+  return page.locator("table.data-table:visible tbody tr").evaluateAll(
+    (rows, i) => rows.map((r) => (r.children[i] as HTMLElement | undefined)?.innerText.trim() ?? ""),
+    index,
+  );
+}
+
+const rssi = (cells: string[]) => cells.map((c) => parseInt(c, 10));
+
+async function openPanel(page: Page) {
+  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  return page.getByRole("dialog", { name: "Sort and filter" });
+}
+
+async function apiRows(page: Page, path: string): Promise<Record<string, unknown>[]> {
+  const res = await page.request.get(`${API}${path}`);
+  const body = await res.json();
+  return body.devices ?? body.access_points;
+}
+
+async function paste(page: Page, label: RegExp, text: string) {
+  const input = page.getByRole("textbox", { name: label });
+  await input.click();
+  await input.evaluate((el, t) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", t);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, text);
+}
+
+test("sort strongest then weakest reorders rows and writes ?sort=", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/inventory?scope=all");
+  await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+  const panel = await openPanel(page);
+  await panel.getByRole("radio", { name: "Strongest signal" }).check();
+  await expect(page).toHaveURL(/[?&]sort=rssi_desc/);
+  await expect.poll(async () => {
+    const v = rssi(await column(page, 4));
+    return v.length > 1 && v.every((x, i) => i === 0 || v[i - 1] >= x);
+  }).toBe(true);
+  await panel.getByRole("radio", { name: "Weakest signal" }).check();
+  await expect(page).toHaveURL(/[?&]sort=rssi_asc/);
+  await expect.poll(async () => {
+    const v = rssi(await column(page, 4));
+    return v.length > 1 && v.every((x, i) => i === 0 || v[i - 1] <= x);
+  }).toBe(true);
+});
+
+test("band 5 GHz filter writes ?band=5 and shows only 5G rows", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/inventory?scope=all");
+  await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+  const panel = await openPanel(page);
+  await panel.getByRole("radio", { name: "5 GHz" }).click();
+  await expect(page).toHaveURL(/[?&]band=5/);
+  const expected = (await apiRows(page, "/api/access-points?scope=all&band=5")).length;
+  expect(expected).toBeGreaterThan(0);
+  await expect.poll(async () => column(page, 2)).toEqual(Array(expected).fill("5G"));
+});
+
+test("trusted only on APs", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [first] = await apiRows(page, "/api/access-points?scope=all");
+  const bssid = String(first.bssid);
+  await page.request.post(`${API}/api/known-networks`, { data: { ssid: first.ssid || bssid, bssid } });
+  try {
+    await page.goto("/inventory?scope=all");
+    const panel = await openPanel(page);
+    await panel.getByRole("checkbox", { name: "Trusted only" }).check();
+    await expect(page).toHaveURL(/[?&]trusted=1/);
+    const expected = (await apiRows(page, "/api/access-points?scope=all&trusted=1")).map((a) => a.bssid);
+    expect(expected).toContain(bssid);
+    await expect.poll(async () => (await column(page, 1)).sort()).toEqual([...expected].sort());
+  } finally {
+    await page.request.delete(`${API}/api/known-networks/by-bssid/${encodeURIComponent(bssid)}`);
+  }
+});
+
+test("muted only on Devices", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [first] = await apiRows(page, "/api/devices?scope=all");
+  const mac = String(first.mac);
+  await page.request.post(`${API}/api/muted-devices`, { data: { mac } });
+  try {
+    await page.goto("/inventory?tab=devices&scope=all");
+    const panel = await openPanel(page);
+    await panel.getByRole("checkbox", { name: "Muted only" }).check();
+    await expect(page).toHaveURL(/[?&]muted=1/);
+    await expect.poll(async () => (await column(page, 0)).map((c) => c.split(/\s/)[0])).toEqual([mac]);
+  } finally {
+    await page.request.delete(`${API}/api/muted-devices/${encodeURIComponent(mac)}`);
+  }
+});
+
+test("chip remove and Reset return to defaults and clear the URL", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/inventory?sort=rssi_desc&band=5&trusted=1");
+  await expect(page.getByRole("button", { name: "Sort and filter, 3 active" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove 5 GHz" }).click();
+  await expect(page).not.toHaveURL(/band=/);
+  await expect(page.getByRole("button", { name: "Sort and filter, 2 active" })).toBeVisible();
+  const panel = await openPanel(page);
+  await panel.getByRole("button", { name: "Reset" }).click();
+  await expect(page).toHaveURL(/\/inventory$/);
+  await expect(page.getByRole("button", { name: "Sort and filter", exact: true })).toBeVisible();
+});
+
+test("pasting MACs one per line gives one row each and coverage", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const devs = await apiRows(page, "/api/devices?scope=all");
+  const [a, b] = [String(devs[0].mac), String(devs[1].mac).toLowerCase().replace(/:/g, "-")];
+  await page.goto("/inventory?tab=devices&scope=all");
+  await paste(page, /Filter by MAC or SSID/, `${a}\r\n${b}\n${ABSENT}\n`);
+  await expect(page).toHaveURL(/[?&]q=/);
+  await expect.poll(async () => (await column(page, 0)).length).toBe(2);
+  await expect(page.getByTestId("inventory-coverage")).toContainText(`2 of 3 matched · not found: ${ABSENT}`);
+});
+
+test("reload keeps tab, scope, q, sort and band", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const url = "/inventory?tab=devices&scope=all&q=00%3A00%3A5e&sort=rssi_asc&band=2.4";
+  await page.goto(url);
+  await page.reload();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole("textbox", { name: /Filter by MAC or SSID/ })).toHaveValue("00:00:5e");
+  await expect(page.getByRole("button", { name: /^Devices/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Sort and filter, 2 active" })).toBeVisible();
+});
+
+test("a slow reply for an earlier search never replaces the latest one", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const devs = await apiRows(page, "/api/devices?scope=all");
+  const [first, second] = [String(devs[0].mac), String(devs[1].mac)];
+  // Hold the first search's reply until well after the second has landed.
+  await page.route(/\/api\/devices\?/, async (route) => {
+    if (decodeURIComponent(route.request().url()).includes(first)) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    await route.continue();
+  });
+  await page.goto("/inventory?tab=devices&scope=all");
+  const box = page.getByRole("textbox", { name: /Filter by MAC or SSID/ });
+  await box.fill(first);
+  await page.waitForURL((u) => u.search.includes(encodeURIComponent(first)));
+  await box.fill(second);
+  await page.waitForURL((u) => u.search.includes(encodeURIComponent(second)));
+  // After the held reply arrives, and before the next 5 s poll could repair it.
+  await page.waitForTimeout(2500);
+  expect((await column(page, 0)).map((c) => c.split(/\s/)[0])).toEqual([second]);
+});
+
+test("phone sort sheet sits above the tab bar and Done returns focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/inventory");
+  const trigger = page.getByRole("button", { name: /^Sort and filter/ });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  const box = await sheet.boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.abs(box!.y + box!.height - 844)).toBeLessThanOrEqual(1);
+  const done = sheet.getByRole("button", { name: "Done" });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  // On top of the tab bar: the topmost element at Done's centre is Done.
+  const onTop = await done.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  expect(onTop).toBe(true);
+  await done.click();
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("global search with two MACs offers Open all and lands on Inventory with the list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const devs = await apiRows(page, "/api/devices?scope=all");
+  const [a, b] = [String(devs[0].mac), String(devs[1].mac)];
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Primary" }).locator("..").getByRole("button", { name: /Search/ }).click();
+  await paste(page, /Search devices, APs, SSIDs, threats, or paste MACs/, `${a}\n${b}`);
+  const all = page.getByTestId("search-open-all");
+  await expect(all).toHaveText(/Open all 2 in Inventory/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/inventory\?tab=devices&scope=all&q=/);
+  await expect(page.getByRole("textbox", { name: /Filter by MAC or SSID/ })).toHaveValue(`${a} ${b}`);
+  await expect.poll(async () => (await column(page, 0)).length).toBe(2);
+});

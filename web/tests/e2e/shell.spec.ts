@@ -129,3 +129,15 @@ test("closing search with Esc returns focus to the search button", async ({ page
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(search).toBeFocused();
 });
+
+test("the header search box shows its full label when wide and a short one at 1280", async ({ page }) => {
+  const full = "Search devices, networks, detections, or paste MACs";
+  const header = page.getByRole("navigation", { name: "Primary" }).locator("..");
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+  await expect(header.getByText(full)).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(header.getByText(full)).toBeHidden();
+  await expect(header.getByText("Search", { exact: true })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+});

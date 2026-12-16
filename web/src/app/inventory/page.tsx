@@ -47,12 +47,18 @@ function Inventory() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const state = useMemo(() => parseInventoryParams(new URLSearchParams(params.toString())), [params]);
+  const fromUrl = useMemo(() => parseInventoryParams(new URLSearchParams(params.toString())), [params]);
+  // router.replace lands a beat later; until it does, show the choice just made, so a
+  // controlled radio or checkbox never flips back for a frame.
+  const [pending, setPending] = useState<InvState | null>(null);
+  useEffect(() => setPending(null), [fromUrl]);
+  const state = pending ?? fromUrl;
 
   const write = useCallback(
     (patch: Partial<InvState>) => {
       const next = { ...state, ...patch };
       if (next.tab === "devices" && next.sort === "beacons") next.sort = "recent";
+      setPending(next);
       // replace, not push: a filter change or keystroke is not a step for the back button.
       router.replace(pathname + toInventoryParams(next), { scroll: false });
     },
