@@ -46,6 +46,12 @@ export interface WazuhStatus {
   sent: number;
   failures: number;
   last_error: string | null;
+  /** Worked out on the sensor; the console only maps it to a look. */
+  state: "ok" | "stale" | "error" | "off" | "waiting";
+  reason: "disabled" | "not_configured" | null;
+  /** Seconds since the last clean send, on the sensor's clock; null if none. */
+  last_sent_age_s: number | null;
+  window_s: number;
 }
 
 export interface Overview {
