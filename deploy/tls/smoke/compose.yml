@@ -1,25 +1,30 @@
 # Smoke test only: swaps the sensor and web app for echo stubs so the TLS
 # overlay can be exercised without boards or image builds. Used by smoke.sh.
 # Paths are relative to the repo root (smoke.sh passes --project-directory).
-x-stub: &stub
-  image: python:3.14.11-alpine@sha256:f7fe79c2ed17558835aaeeaa1a5236a14834ce5341bd1ef89d93646b9feaa7b3
-  build: !reset null
-  env_file: !reset []
-  container_name: !reset null
-  user: "65534:65534"
-  command: ["python", "/stub/echo.py"]
+# Every reset is spelled out per service: older Compose releases drop a
+# !reset that arrives through a YAML anchor merge.
 
 services:
   sensor:
-    <<: *stub
+    image: python:3.14.11-alpine@sha256:f7fe79c2ed17558835aaeeaa1a5236a14834ce5341bd1ef89d93646b9feaa7b3
+    build: !reset null
+    env_file: !reset []
+    container_name: !reset null
     devices: !reset []
     group_add: !reset []
+    user: "65534:65534"
+    command: ["python", "/stub/echo.py"]
     volumes: !override ["./deploy/tls/smoke/echo.py:/stub/echo.py:ro"]
     environment:
       STUB_NAME: sensor
       STUB_PORT: "8100"
   web:
-    <<: *stub
+    image: python:3.14.11-alpine@sha256:f7fe79c2ed17558835aaeeaa1a5236a14834ce5341bd1ef89d93646b9feaa7b3
+    build: !reset null
+    env_file: !reset []
+    container_name: !reset null
+    user: "65534:65534"
+    command: ["python", "/stub/echo.py"]
     volumes: ["./deploy/tls/smoke/echo.py:/stub/echo.py:ro"]
     environment:
       STUB_NAME: web
