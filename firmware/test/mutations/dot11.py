@@ -1,4 +1,4 @@
-"""802.11 header decoding: the first code over-the-air bytes reach."""
+"""802.11 header parsing: the first code over-the-air bytes reach."""
 TARGET = "spectre-sniffer/main/core/dot11.c"
 
 MUTATIONS = [
