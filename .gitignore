@@ -54,3 +54,8 @@ firmware/test/out/
 
 # Written by `next dev`; not part of the project
 web/AGENTS.md
+
+# TLS overlay: certificate and key stay on the host
+deploy/tls/*.crt
+deploy/tls/*.key
+deploy/tls/*.pem

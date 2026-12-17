@@ -1,0 +1,63 @@
+# SPECTRE: one HTTPS origin in front of the console (optional overlay)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#   (or add it to COMPOSE_FILE in .env, after any other overlay)
+#
+# nginx terminates TLS and is the only published service: /api/, /health and
+# /ws go to the sensor, everything else to the web app, plain HTTP on 80 is
+# redirected. 4100 and 8100 are no longer published. Needs Docker Compose
+# 2.24 or later (`!reset`). Set in .env before the first `up`:
+#
+#   SPECTRE_TLS_HOST=spectre.example.internal      # the name in the certificate
+#   NEXT_PUBLIC_API_BASE=https://spectre.example.internal
+#   SPECTRE_WEB_ORIGINS=https://spectre.example.internal
+#
+# and rebuild the web image (`up -d --build`): the API base is baked in at
+# build time. Certificate and key default to deploy/tls/spectre.{crt,key}
+# (git-ignored); see docs/deployment.md.
+
+services:
+  sensor:
+    ports: !reset []
+    environment:
+      # 8100 is reachable only on spectre-net, where nginx overwrites
+      # X-Forwarded-For with the real peer address. Trusting the forwarded
+      # headers lets the login limiter see the client rather than the proxy,
+      # and X-Forwarded-Proto marks the session cookie Secure (#198).
+      FORWARDED_ALLOW_IPS: "*"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    ports: !reset []
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  tls:
+    # Pinned by version and digest; Dependabot proposes patch bumps.
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    container_name: spectre-tls
+    restart: unless-stopped
+    depends_on: [sensor, web]
+    ports:
+      - "${TLS_HTTP_PORT:-80}:80"
+      - "${TLS_HTTPS_PORT:-443}:443"
+    environment:
+      SPECTRE_TLS_HOST: ${SPECTRE_TLS_HOST:?set SPECTRE_TLS_HOST to the certificate name}
+      # Substitute only SPECTRE_* in the template; nginx's own $variables stay.
+      NGINX_ENVSUBST_FILTER: "^SPECTRE_"
+    volumes:
+      - ./deploy/tls/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${SPECTRE_TLS_CERT:-./deploy/tls/spectre.crt}:/etc/nginx/tls/spectre.crt:ro
+      - ${SPECTRE_TLS_KEY:-./deploy/tls/spectre.key}:/etc/nginx/tls/spectre.key:ro
+    # The master starts as root to bind 80/443 and read the key, then drops
+    # to the nginx user for its workers; nothing else is kept.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    networks: [spectre-net]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64M

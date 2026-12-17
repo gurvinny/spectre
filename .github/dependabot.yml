@@ -50,6 +50,18 @@ updates:
       interval: weekly
     open-pull-requests-limit: 2
 
+  # The TLS front's nginx (docker-compose.tls.yml), pinned by version and
+  # digest; the smoke test's python stub rides along. Patch bumps only: nginx
+  # stable moves to the next even minor by hand.
+  - package-ecosystem: docker-compose
+    directories: ["/", "/deploy/tls/smoke"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   # Workflow actions
   - package-ecosystem: github-actions
     directory: /

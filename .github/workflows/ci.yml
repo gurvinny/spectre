@@ -35,6 +35,18 @@ jobs:
           cd sensor
           python scripts/run_tests.py
 
+  tls-overlay:
+    name: TLS overlay smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The real docker-compose.tls.yml and pinned nginx, with echo stubs for
+      # the sensor and web app: routes, forwarded headers, the HTTP redirect,
+      # unpublished ports, dropped capabilities and the digest pin.
+      - name: Smoke test
+        run: deploy/tls/smoke/smoke.sh
+
   web-test:
     name: Web Console Tests & Build
     runs-on: ubuntu-latest
