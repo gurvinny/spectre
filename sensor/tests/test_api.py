@@ -9,9 +9,11 @@ from starlette.websockets import WebSocketDisconnect
 
 import unittest.mock as mock
 
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
 from spectre import __version__
 from spectre.api import (DEFAULT_WEB_ORIGINS, MIN_PASSWORD, SESSION_COOKIE,
-                         FailureLimiter, create_app, web_origins)
+                         FailureLimiter, create_app, secure_cookie_mode, web_origins)
 from spectre.config import Config
 from spectre.models import Threat
 from spectre.pipeline import Pipeline
@@ -363,6 +365,105 @@ class TestOrigins(ApiCase):
             self.assertEqual(web_origins(), ["http://a.test:1", "http://b.test:2"])
         with mock.patch.dict("os.environ", {"SPECTRE_WEB_ORIGINS": ""}):
             self.assertEqual(web_origins(), DEFAULT_WEB_ORIGINS.split(","))
+
+
+class TestSecureCookie(ApiCase):
+    """#198: the session cookie is Secure whenever the console is reached over HTTPS."""
+
+    def client_for(self, mode, base="http://testserver", trusted=None):
+        app = create_app(self.store, self.cfg, self.pipe, origins=[CONSOLE],
+                         secure_cookie=mode)
+        if trusted is not None:
+            # What uvicorn wraps the app in: X-Forwarded-Proto is applied only
+            # when the peer is listed in FORWARDED_ALLOW_IPS.
+            app = ProxyHeadersMiddleware(app, trusted_hosts=trusted)
+        client = TestClient(app, base_url=base)
+        self.addCleanup(client.close)
+        return client
+
+    def session_cookie(self, response):
+        cookies = [c for c in response.headers.get_list("set-cookie")
+                   if c.startswith(SESSION_COOKIE + "=")]
+        self.assertEqual(len(cookies), 1, response.headers.get_list("set-cookie"))
+        return cookies[0]
+
+    def assertSecure(self, response, secure):
+        attrs = [a.strip().lower() for a in self.session_cookie(response).split(";")]
+        self.assertEqual("secure" in attrs, secure, attrs)
+
+    def test_plain_http_in_auto_mode_is_not_secure_so_dev_keeps_working(self):
+        client = self.client_for("auto")
+        self.assertSecure(client.post("/api/setup", json={"password": PASSWORD}), False)
+        self.assertEqual(client.get("/api/overview").status_code, 200)
+        self.assertSecure(client.post("/api/login", json={"password": PASSWORD}), False)
+
+    def test_https_in_auto_mode_is_secure_on_setup_and_login(self):
+        client = self.client_for("auto", base="https://testserver")
+        setup = client.post("/api/setup", json={"password": PASSWORD})
+        self.assertSecure(setup, True)
+        self.assertIn("httponly", setup.headers["set-cookie"].lower())
+        self.assertIn("samesite=lax", setup.headers["set-cookie"].lower())
+        self.assertSecure(client.post("/api/login", json={"password": PASSWORD}), True)
+
+    def test_forwarded_https_from_a_trusted_proxy_is_secure(self):
+        client = self.client_for("auto", trusted="*")
+        r = client.post("/api/setup", json={"password": PASSWORD},
+                        headers={"X-Forwarded-Proto": "https"})
+        self.assertSecure(r, True)
+        plain = client.post("/api/login", json={"password": PASSWORD})
+        self.assertSecure(plain, False)
+
+    def test_forwarded_https_from_an_untrusted_peer_is_ignored(self):
+        client = self.client_for("auto", trusted="192.0.2.1")
+        r = client.post("/api/setup", json={"password": PASSWORD},
+                        headers={"X-Forwarded-Proto": "https"})
+        self.assertSecure(r, False)
+
+    def test_true_forces_secure_even_over_plain_http(self):
+        client = self.client_for("true")
+        self.assertSecure(client.post("/api/setup", json={"password": PASSWORD}), True)
+
+    def test_false_never_sets_secure_even_over_https(self):
+        client = self.client_for("false", base="https://testserver")
+        self.assertSecure(client.post("/api/setup", json={"password": PASSWORD}), False)
+
+    def test_logout_clears_the_cookie_with_the_same_attributes(self):
+        client = self.client_for("auto", base="https://testserver")
+        client.post("/api/setup", json={"password": PASSWORD})
+        out = client.post("/api/logout")
+        self.assertEqual(out.status_code, 200)
+        cookie = self.session_cookie(out).lower()
+        self.assertIn("max-age=0", cookie)
+        self.assertIn("httponly", cookie)
+        self.assertIn("samesite=lax", cookie)
+        self.assertSecure(out, True)
+        self.assertSecure(self.client_for("auto").post("/api/logout"), False)
+
+    def test_mode_comes_from_the_environment(self):
+        with mock.patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("SPECTRE_SECURE_COOKIE", None)
+            self.assertEqual(secure_cookie_mode(), "auto")
+        for raw, mode in (("", "auto"), (" TRUE ", "true"), ("false", "false"),
+                          ("Auto", "auto")):
+            with mock.patch.dict("os.environ", {"SPECTRE_SECURE_COOKIE": raw}):
+                self.assertEqual(secure_cookie_mode(), mode)
+
+    def test_an_unknown_mode_refuses_to_start(self):
+        for raw in ("yes", "1", "https"):
+            with mock.patch.dict("os.environ", {"SPECTRE_SECURE_COOKIE": raw}):
+                with self.assertRaises(ValueError):
+                    secure_cookie_mode()
+                with self.assertRaises(ValueError):
+                    create_app(self.store, self.cfg, self.pipe, origins=[])
+        with self.assertRaises(ValueError):
+            create_app(self.store, self.cfg, self.pipe, origins=[], secure_cookie="on")
+
+    def test_the_environment_mode_reaches_the_app(self):
+        with mock.patch.dict("os.environ", {"SPECTRE_SECURE_COOKIE": "true"}):
+            app = create_app(self.store, self.cfg, self.pipe, origins=[])
+        client = TestClient(app)
+        self.addCleanup(client.close)
+        self.assertSecure(client.post("/api/setup", json={"password": PASSWORD}), True)
 
 
 class TestPasswordPolicy(ApiCase):

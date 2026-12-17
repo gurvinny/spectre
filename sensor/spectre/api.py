@@ -47,6 +47,8 @@ LOGIN_WINDOW_SECONDS = 15 * 60
 
 DEFAULT_WEB_ORIGINS = "http://localhost:4100,http://127.0.0.1:4100"
 
+SECURE_COOKIE_MODES = ("auto", "true", "false")
+
 # How long a board command waits for the board's cmd_ack before answering
 # without it. The ack still lands in board_events when it comes.
 ACK_WAIT_SECONDS = 3.0
@@ -62,6 +64,22 @@ def web_origins() -> list[str]:
     """
     raw = os.environ.get("SPECTRE_WEB_ORIGINS") or DEFAULT_WEB_ORIGINS
     return [o.strip().rstrip("/") for o in raw.split(",") if o.strip() and o.strip() != "*"]
+
+
+def secure_cookie_mode() -> str:
+    """When the session cookie carries ``Secure``, from ``SPECTRE_SECURE_COOKIE``.
+
+    ``auto`` (the default) sets it when the request arrived over HTTPS: the
+    scheme uvicorn reports after applying ``X-Forwarded-Proto`` from a proxy
+    listed in ``FORWARDED_ALLOW_IPS``. ``true`` always sets it (an HTTPS-only
+    console), ``false`` never does. Any other value refuses to start rather
+    than guess about a security setting.
+    """
+    raw = (os.environ.get("SPECTRE_SECURE_COOKIE") or "auto").strip().lower()
+    if raw not in SECURE_COOKIE_MODES:
+        raise ValueError(f"SPECTRE_SECURE_COOKIE must be one of "
+                         f"{', '.join(SECURE_COOKIE_MODES)}, not {raw!r}")
+    return raw
 
 
 def _clamp(value: int, upper: int) -> int:
@@ -104,14 +122,18 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
                origins: list[str] | None = None,
                senders: Mapping[str, Callable[[dict], int]] | None = None,
                board_control: bool | None = None,
-               ack_wait: float = ACK_WAIT_SECONDS) -> FastAPI:
+               ack_wait: float = ACK_WAIT_SECONDS,
+               secure_cookie: str | None = None) -> FastAPI:
     """*senders* maps a board id to its ``send()``; the caller may fill it
     after startup, once the ports are open. *board_control* defaults to
-    ``SPECTRE_BOARD_CONTROL``."""
+    ``SPECTRE_BOARD_CONTROL`` and *secure_cookie* to ``SPECTRE_SECURE_COOKIE``."""
     app = FastAPI(title="SPECTRE", version=__version__)
     senders = senders if senders is not None else {}
     control = boards.control_enabled() if board_control is None else board_control
     allowed = set(origins if origins is not None else web_origins())
+    cookie_mode = secure_cookie_mode() if secure_cookie is None else secure_cookie
+    if cookie_mode not in SECURE_COOKIE_MODES:
+        raise ValueError(f"secure_cookie must be one of {SECURE_COOKIE_MODES}")
     limiter = FailureLimiter()
     app.state.limiter = limiter
 
@@ -134,11 +156,17 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
                 return sess["username"]
         raise HTTPException(status_code=401, detail="not authenticated")
 
-    def issue_session(response: Response, username: str) -> None:
+    def cookie_secure(request: Request) -> bool:
+        if cookie_mode == "auto":
+            return request.url.scheme == "https"
+        return cookie_mode == "true"
+
+    def issue_session(request: Request, response: Response, username: str) -> None:
         token = new_session_token()
         store.create_session(token, username, SESSION_TTL)
         response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_TTL,
-                            httponly=True, samesite="lax")
+                            httponly=True, samesite="lax",
+                            secure=cookie_secure(request))
 
     def client_key(request: Request) -> str:
         return request.client.host if request.client else "unknown"
@@ -172,7 +200,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         return {"version": __version__}
 
     @app.post("/api/setup")
-    def setup(body: dict, response: Response) -> dict:
+    def setup(body: dict, request: Request, response: Response) -> dict:
         if store.has_users():
             raise HTTPException(status_code=409, detail="already set up")
         password = (body or {}).get("password") or ""
@@ -186,7 +214,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         for key in ("wazuh_host", "wazuh_port", "wazuh_proto", "wazuh_enabled"):
             if key in (body or {}):
                 config.set(key, body[key])
-        issue_session(response, ADMIN)
+        issue_session(request, response, ADMIN)
         return {"ok": True}
 
     @app.post("/api/login")
@@ -195,7 +223,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         password = (body or {}).get("password") or ""
         if not check_password(request, password, user):
             raise HTTPException(status_code=401, detail="invalid password")
-        issue_session(response, ADMIN)
+        issue_session(request, response, ADMIN)
         return {"ok": True}
 
     @app.post("/api/logout")
@@ -203,7 +231,8 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         token = request.cookies.get(SESSION_COOKIE)
         if token:
             store.delete_session(token)
-        response.delete_cookie(SESSION_COOKIE)
+        response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax",
+                                secure=cookie_secure(request))
         return {"ok": True}
 
     @app.post("/api/password")
