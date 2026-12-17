@@ -1,6 +1,10 @@
 """Password hashing and session tokens. Author: gurvinny"""
 import hashlib
+import os
+import sys
 import unittest
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from spectre.auth import hash_password, new_session_token, verify_password
 
