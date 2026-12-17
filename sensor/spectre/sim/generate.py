@@ -690,7 +690,7 @@ class SimSource:
             try:
                 await self._task
             except asyncio.CancelledError:
-                pass
+                pass  # the cancel just requested above
 
 
 # ── standalone CLI (prints to stdout) ──────────────────────────────────
@@ -722,7 +722,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
                 injected = True
             time.sleep(interval)
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl-C is the normal way to stop the generator
     return 0
 
 

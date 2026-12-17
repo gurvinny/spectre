@@ -8,7 +8,7 @@ import io
 import json
 import re
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir
 

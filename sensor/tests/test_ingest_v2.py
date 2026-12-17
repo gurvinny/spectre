@@ -10,7 +10,7 @@ import threading
 import time
 import tty
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir
 

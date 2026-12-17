@@ -251,7 +251,7 @@ class WazuhForwarder:
             try:
                 self._udp.close()
             except OSError:
-                pass
+                pass  # a broken socket is being dropped anyway; a fresh one follows
         self._udp = None
         self._udp_target = None
         self._udp_last_tx = None
@@ -269,7 +269,7 @@ class WazuhForwarder:
             try:
                 self._tcp.close()
             except OSError:
-                pass
+                pass  # a broken socket is being dropped anyway; a fresh one follows
         self._tcp = None
         self._tcp_target = None
 

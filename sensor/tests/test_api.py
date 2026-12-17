@@ -7,7 +7,7 @@ from _support import TempDir, UdpSink, frame
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from unittest import mock
+import unittest.mock as mock
 
 from spectre import __version__
 from spectre.api import (DEFAULT_WEB_ORIGINS, MIN_PASSWORD, SESSION_COOKIE,

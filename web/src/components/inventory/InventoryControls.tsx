@@ -12,7 +12,6 @@ import { createPortal } from "react-dom";
 import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Segmented } from "@/components/ui";
 import { activeFilterCount, pasteAsLine, type Band, type InvState, type Sort, type Tab } from "@/lib/inventoryQuery";
-import { cn } from "@/lib/utils";
 
 const SORT_LABEL: Record<Sort, string> = {
   recent: "Last seen",

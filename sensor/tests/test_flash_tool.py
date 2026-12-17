@@ -20,7 +20,7 @@ import tempfile
 import termios
 import unittest
 from pathlib import Path
-from unittest import mock
+import unittest.mock as mock
 
 _PATH = Path(__file__).resolve().parents[2] / "firmware" / "flash.py"
 _spec = importlib.util.spec_from_file_location("flash_tool", _PATH)
@@ -550,7 +550,7 @@ class PortTests(unittest.TestCase):
             try:
                 os.close(fd)
             except OSError:
-                pass
+                pass  # the test may have closed it already
 
     def test_open_port_takes_another_baud(self):
         with mock.patch.object(flash.fcntl, "ioctl"):
@@ -568,7 +568,7 @@ class PortTests(unittest.TestCase):
             attrs = termios.tcgetattr(fd)
             self.assertEqual((attrs[4], attrs[5]), (termios.B921600, termios.B921600))
             self.assertEqual(attrs[3] & termios.ICANON, 0)
-            self.assertTrue(os.get_blocking(fd) is False)
+            self.assertIs(os.get_blocking(fd), False)
             bits = struct.pack("I", 0x002 | 0x004)
             self.assertEqual([c.args[1:] for c in ioctl.call_args_list],
                              [(0x5417, bits), (0x5417, bits)])

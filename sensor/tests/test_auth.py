@@ -2,8 +2,6 @@
 import hashlib
 import unittest
 
-import _support  # noqa: F401  (path setup)
-
 from spectre.auth import hash_password, new_session_token, verify_password
 
 

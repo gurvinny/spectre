@@ -3,7 +3,7 @@ import json
 import threading
 import time
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir
 
@@ -571,7 +571,6 @@ class TestControlDisabled(BoardApiCase):
         self.assertEqual([b["sensor_id"] for b in body["boards"]], ["ttyUSB1"])
 
     def test_default_reads_the_environment(self):
-        from unittest import mock
         with mock.patch.dict("os.environ", {"SPECTRE_BOARD_CONTROL": "true"}):
             app = create_app(self.store, self.cfg, self.pipe, origins=[],
                              senders=self.senders)
@@ -649,7 +648,6 @@ class TestMainWiring(unittest.TestCase):
     def test_sim_source_boards_are_controllable(self):
         import importlib
         import sys
-        from unittest import mock
         tmp = TempDir()
         env = {"SPECTRE_SOURCE": "sim", "SPECTRE_DB": tmp.file("main.db"),
                "SPECTRE_BOARD_CONTROL": "true"}
@@ -697,7 +695,6 @@ class TestMainWiring(unittest.TestCase):
         import os
         import sys
         import tty
-        from unittest import mock
         master, slave = os.openpty()
         tty.setraw(slave)
         name = os.ttyname(slave)

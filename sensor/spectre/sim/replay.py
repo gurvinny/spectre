@@ -18,7 +18,6 @@ import argparse
 import asyncio
 import json
 import sys
-import time
 from typing import Optional
 
 from ..parser import Parser
@@ -77,7 +76,7 @@ class ReplaySource:
             try:
                 await self._task
             except asyncio.CancelledError:
-                pass
+                pass  # the cancel just requested above
 
 
 def _main(argv: Optional[list[str]] = None) -> int:

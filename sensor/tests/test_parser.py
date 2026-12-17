@@ -5,7 +5,6 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from spectre.parser import _extract_json, Parser
-from spectre.models import Event
 
 
 class TestSpectreParser(unittest.TestCase):

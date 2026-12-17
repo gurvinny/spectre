@@ -1,7 +1,7 @@
 """SQLite-backed live config. Author: gurvinny"""
 import os
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir
 

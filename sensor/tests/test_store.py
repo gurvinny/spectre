@@ -1,7 +1,7 @@
 """SQLite persistence, retention and search. Author: gurvinny"""
 import time
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir, frame
 

@@ -3,7 +3,7 @@ import asyncio
 import os
 import time
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from _support import TempDir, UdpSink
 

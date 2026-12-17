@@ -320,7 +320,7 @@ class SerialLink:
         try:
             os.close(self.fd)
         except OSError:
-            pass
+            pass  # already closed or gone with the device; reopened below
         self._buf = b""
         try:
             self.fd = self.reopen(max(left, 0.0))
