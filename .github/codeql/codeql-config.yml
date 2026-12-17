@@ -1,0 +1,9 @@
+# SPECTRE CodeQL configuration, used by .github/workflows/codeql.yml.
+#
+# security-and-quality: the security-extended queries plus maintainability
+# and correctness checks. Every finding is fixed or dismissed with a reason;
+# none are filtered out here.
+name: SPECTRE CodeQL
+
+queries:
+  - uses: security-and-quality

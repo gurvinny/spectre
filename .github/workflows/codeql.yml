@@ -46,11 +46,16 @@ jobs:
           # the Firmware build job (-Werror) plus the sanitized host tests in
           # ci.yml cover it instead.
           build-mode: none
-          # Security-focused; the quality suite adds a lot of style noise on a
-          # repo this size without surfacing more real issues.
-          queries: security-extended
+          # security-and-quality, kept in the repo with the rest of the setup.
+          config-file: ./.github/codeql/codeql-config.yml
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          output: sarif-results
+
+      # A file the extractor cannot read is left out of the scan without
+      # failing it; make that a red job instead of a footnote.
+      - name: Fail on extraction errors
+        run: python3 .github/codeql/check-extraction.py sarif-results
