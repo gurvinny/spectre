@@ -124,12 +124,78 @@ the supported default.
 `docker-compose.yml` caps the `sensor` at 512M / 1 CPU and `web` at 384M / 0.75 CPU to respect the
 host RAM guard. Adjust `deploy.resources` if you raise the LXC's limits.
 
-## NPM / TLS (optional)
+## HTTPS (optional)
 
-Front the console with Nginx Proxy Manager for TLS + access control:
+### nginx overlay
+
+`docker-compose.tls.yml` puts one HTTPS origin in front of the console. An nginx container terminates
+TLS and is the only thing published:
+
+| Path | Goes to |
+|---|---|
+| `/api/`, `/health`, `/ws` | sensor (8100) |
+| everything else | web app (3000) |
+| `http://` on port 80 | `301` to `https://SPECTRE_TLS_HOST` |
+
+Plain 4100 and 8100 stop being published. The overlay also hardens the containers: `sensor` and `web`
+drop every Linux capability, nginx keeps only `NET_BIND_SERVICE`, `CHOWN`, `SETUID` and `SETGID` (its
+master binds 80/443 and reads the key as root, then its workers run as `nginx`), and all three run
+with `no-new-privileges`. The nginx image is pinned by version and digest; Dependabot proposes patch
+bumps. Needs Docker Compose 2.24 or later.
+
+1. Put the certificate and its unencrypted key on the host. The defaults are `deploy/tls/spectre.crt`
+   and `deploy/tls/spectre.key` (git-ignored); point `SPECTRE_TLS_CERT` / `SPECTRE_TLS_KEY` elsewhere
+   if you keep them outside the repo. Keep the key `0600`, owned by root. If your CA has an
+   intermediate, `spectre.crt` is the full chain, leaf first.
+2. Set the HTTPS origin in `.env`:
+
+   ```bash
+   SPECTRE_TLS_HOST=spectre.example.internal            # the name in the certificate
+   NEXT_PUBLIC_API_BASE=https://spectre.example.internal
+   SPECTRE_WEB_ORIGINS=https://spectre.example.internal
+   COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml   # after any other overlay, e.g. usb
+   ```
+
+3. Rebuild and start. The web image must be rebuilt: `NEXT_PUBLIC_API_BASE` is baked in at build
+   time, so an image built for `http://HOST:8100` keeps calling that address.
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+`TLS_HTTP_PORT` / `TLS_HTTPS_PORT` move the published ports (default 80 / 443). The redirect on 80
+always points at port 443, so change the HTTPS port only if nothing relies on that redirect.
+
+**Client addresses.** The overlay sets `FORWARDED_ALLOW_IPS=*` on the sensor, so uvicorn takes the
+client address and scheme from `X-Forwarded-For` and `X-Forwarded-Proto`. That is safe here because
+8100 is no longer published: only containers on `spectre-net` reach the sensor, and nginx overwrites
+`X-Forwarded-For` with the real peer instead of appending to it. The login limiter then counts
+failures per client rather than per proxy. Behind any other proxy, set `FORWARDED_ALLOW_IPS` to that
+proxy's address, never `*` while 8100 is reachable from elsewhere.
+
+**Session cookie.** `SPECTRE_SECURE_COOKIE` decides when the session cookie carries `Secure`:
+
+| Value | Secure when |
+|---|---|
+| `auto` (default) | the request arrived over HTTPS, directly or as `X-Forwarded-Proto: https` from a trusted proxy |
+| `true` | always (an HTTPS-only console) |
+| `false` | never |
+
+With the overlay, `auto` is enough. Any other value stops the sensor at start-up.
+
+**Check it** with `deploy/tls/smoke/smoke.sh`: it brings the overlay up with echo stubs in place of the
+sensor and web app and checks the routes, forwarded headers, redirect, published ports, capabilities
+and the digest pin. CI runs it on every push.
+
+### Nginx Proxy Manager
+
+To front the console with an existing Nginx Proxy Manager instead (TLS and access control in NPM):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.npm.yml up -d
 ```
+
+Set `FORWARDED_ALLOW_IPS` on the sensor to NPM's address so the login limiter and the Secure cookie
+see the real client and scheme.
 
 _Author: gurvinny · Project: SPECTRE_

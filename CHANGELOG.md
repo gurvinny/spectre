@@ -24,6 +24,15 @@ release names the firmware it ships.
   before the row limit, so unrelated rows no longer crowd matches out. Responses add `capped` (the limit
   was hit) and, for a list of 2+ MACs, `coverage`. A MAC list is read up to its first 64 MACs.
 - `/api/search` returns the MACs it parsed (`macs`) alongside `results`.
+- The session cookie is marked `Secure` when the console is reached over HTTPS, directly or through a
+  trusted proxy's `X-Forwarded-Proto`. `SPECTRE_SECURE_COOKIE=true|false` forces it either way; plain
+  HTTP setups keep working unchanged (#198).
+
+### Deployment
+- New optional `docker-compose.tls.yml`: one HTTPS origin through nginx (pinned by version and
+  digest), with 4100/8100 unpublished, all capabilities dropped on the sensor and web app, and only
+  the four nginx needs kept on the proxy. A smoke test (`deploy/tls/smoke/smoke.sh`) checks it in CI.
+  See [docs/deployment.md](docs/deployment.md#https-optional) (#199).
 
 ### Fixed
 - Global search for one MAC no longer also matches devices that hold the same octets in another order,
