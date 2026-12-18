@@ -32,6 +32,7 @@ from typing import Any, Iterable, Optional
 
 from .models import FRAME_COLUMNS, Event, Threat, SEVERITY
 from .query import Query, fts_expression, parse_query
+from .roles import ROLE_FILTERS
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +57,18 @@ _TRUSTED = ("upper(bssid) IN (SELECT upper(bssid) FROM known_networks "
             "WHERE bssid IS NOT NULL)")
 _AP_COLUMNS = ("bssid,ssid,band,channels,first_seen,last_seen,last_rssi,beacons,"
                f"({_TRUSTED}) AS is_known")
+# A device MAC has AP evidence when it beacons (any access_points row) or Known
+# Networks names it. Role is derived from that and the ToDS data count on every
+# read (#205), so a late beacon or an allowlist edit needs no reclassify step.
+_AP_EVIDENCE = ("(EXISTS (SELECT 1 FROM access_points a WHERE a.bssid = devices.mac)"
+                " OR upper(devices.mac) IN (SELECT upper(bssid) FROM known_networks"
+                " WHERE bssid IS NOT NULL))")
+# One bound parameter: the client-evidence minimum.
+_ROLE_SQL = (f"(CASE WHEN {_AP_EVIDENCE} THEN (CASE WHEN coalesce(client_frames,0) >= ?"
+             " THEN 'both' ELSE 'ap' END) ELSE 'client' END)")
+# Role filter -> condition on the role expression (None = no filter).
+_ROLE_WHERE = {"clients": "!= 'ap'", "client": "= 'client'", "ap": "= 'ap'",
+               "both": "= 'both'", "all": None}
 # (table, key column, SSID column) per inventory kind.
 _INV = {"devices": ("devices", "mac", "last_ssid"),
         "aps": ("access_points", "bssid", "ssid")}
@@ -113,7 +126,8 @@ CREATE TABLE IF NOT EXISTS devices (
     max_rssi    INTEGER,
     frames      INTEGER DEFAULT 0,
     is_random   INTEGER DEFAULT 0,
-    last_ssid   TEXT
+    last_ssid   TEXT,
+    client_frames INTEGER DEFAULT 0   -- ToDS data frames sent (#205)
 );
 
 CREATE TABLE IF NOT EXISTS access_points (
@@ -238,6 +252,8 @@ _FRAME_V2_COLUMNS = (
     ("auth_alg", "INTEGER"), ("auth_seq", "INTEGER"), ("status", "INTEGER"),
     ("eapol", "INTEGER"), ("probe_fp", "TEXT"), ("ouis", "TEXT"),
 )
+# Columns added to `devices` after the first release, added by `_migrate`.
+_DEVICE_ADDED_COLUMNS = (("client_frames", "INTEGER DEFAULT 0"),)
 _INSERT_FRAME = (f"INSERT INTO frames({','.join(FRAME_COLUMNS)}) "
                  f"VALUES({','.join('?' * len(FRAME_COLUMNS))})")
 
@@ -360,11 +376,13 @@ class Store:
         rewrites the schema, not the rows, so it is instant on a large table;
         existing rows read the new columns as NULL. Caller holds the lock.
         """
-        have = {r[1] for r in self._db.execute("PRAGMA table_info(frames)")}
-        for name, sql_type in _FRAME_V2_COLUMNS:
-            if name not in have:
-                self._db.execute(f"ALTER TABLE frames ADD COLUMN {name} {sql_type}")
-                log.info("migrated frames: added column %s", name)
+        for table, columns in (("frames", _FRAME_V2_COLUMNS),
+                               ("devices", _DEVICE_ADDED_COLUMNS)):
+            have = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+            for name, sql_type in columns:
+                if name not in have:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+                    log.info("migrated %s: added column %s", table, name)
 
     # ── Frames (high volume, batched) ──────────────────────────────────
     def insert_frames(self, events: Iterable[Event]) -> int:
@@ -397,17 +415,23 @@ class Store:
         for i in range(0, len(devices), UPSERT_CHUNK):
             with self._lock:
                 for d in devices[i:i + UPSERT_CHUNK]:
+                    # A fresh in-memory row (after a restart) restarts the count at
+                    # 0, so the update keeps the larger: evidence never goes down.
                     self._db.execute(
                         "INSERT INTO devices(mac,first_seen,last_seen,bands,last_rssi,"
-                        "min_rssi,max_rssi,frames,is_random,last_ssid) "
+                        "min_rssi,max_rssi,frames,is_random,last_ssid,client_frames) "
                         "VALUES(:mac,:first_seen,:last_seen,:bands,:last_rssi,"
-                        ":min_rssi,:max_rssi,:frames,:is_random,:last_ssid) "
+                        ":min_rssi,:max_rssi,:frames,:is_random,:last_ssid,"
+                        ":client_frames) "
                         "ON CONFLICT(mac) DO UPDATE SET "
                         "last_seen=excluded.last_seen, bands=excluded.bands, "
                         "last_rssi=excluded.last_rssi, "
                         "min_rssi=MIN(devices.min_rssi,excluded.min_rssi), "
                         "max_rssi=MAX(devices.max_rssi,excluded.max_rssi), "
-                        "frames=excluded.frames, last_ssid=excluded.last_ssid", d)
+                        "frames=excluded.frames, last_ssid=excluded.last_ssid, "
+                        "client_frames=MAX(coalesce(devices.client_frames,0),"
+                        "excluded.client_frames)",
+                        {"client_frames": 0, **d})
                     if self._fts:
                         self._fts_put("device", d["mac"], _device_index(d))
                 self._db.commit()
@@ -435,12 +459,16 @@ class Store:
     def list_devices(self, limit: int = 500, since: Optional[float] = None,
                      until: Optional[float] = None, *, q: Optional[Query] = None,
                      band: str = "all", muted: Optional[Iterable[str]] = None,
-                     sort: str = "recent") -> list[dict]:
-        """Scoped device list. ``muted`` is the set to filter TO (None = no filter)."""
+                     sort: str = "recent", role: str = "clients",
+                     client_min: int = 5) -> list[dict]:
+        """Scoped device list. ``muted`` is the set to filter TO (None = no filter).
+        ``role`` filters on the derived role (default: clients, i.e. not pure APs);
+        ``client_min`` is the ToDS data count that makes an AP also a client."""
         if sort == "beacons":
             raise ValueError("devices have no beacon count")
         return self._list_inventory("devices", limit, since, until, q=q, band=band,
-                                    muted=muted, sort=sort)
+                                    muted=muted, sort=sort, role=role,
+                                    client_min=client_min)
 
     def list_aps(self, limit: int = 500, since: Optional[float] = None,
                  until: Optional[float] = None, *, q: Optional[Query] = None,
@@ -452,11 +480,15 @@ class Store:
     def _inventory_where(self, kind: str, since: Optional[float], until: Optional[float],
                          q: Optional[Query] = None, band: str = "all",
                          muted: Optional[Iterable[str]] = None,
-                         trusted: bool = False) -> tuple[list[str], list]:
+                         trusted: bool = False, role: str = "all",
+                         client_min: int = 5) -> tuple[list[str], list]:
         """WHERE clauses for a scoped, searched, filtered inventory read.
-        `since` = last_seen >= (active), `until` = last_seen < (archived)."""
+        `since` = last_seen >= (active), `until` = last_seen < (archived).
+        `role` applies to devices only."""
         if band not in BANDS:
             raise ValueError(f"unknown band {band!r}")
+        if role not in ROLE_FILTERS:
+            raise ValueError(f"unknown role {role!r}")
         _table, key, ssid = _INV[kind]
         clauses: list[str] = []
         args: list = []
@@ -501,17 +533,26 @@ class Store:
                 clauses.append("0")
         if trusted:
             clauses.append(_TRUSTED)
+        if kind == "devices" and _ROLE_WHERE[role] is not None:
+            clauses.append(f"{_ROLE_SQL} {_ROLE_WHERE[role]}")
+            args.append(int(client_min))
         return clauses, args
 
     def _list_inventory(self, kind: str, limit: int, since: Optional[float],
                         until: Optional[float], *, q: Optional[Query] = None,
                         band: str = "all", muted: Optional[Iterable[str]] = None,
-                        trusted: bool = False, sort: str = "recent") -> list[dict]:
+                        trusted: bool = False, sort: str = "recent",
+                        role: str = "all", client_min: int = 5) -> list[dict]:
         if sort not in SORTS:
             raise ValueError(f"unknown sort {sort!r}")
         table, key, _ssid = _INV[kind]
-        clauses, args = self._inventory_where(kind, since, until, q, band, muted, trusted)
-        cols = _AP_COLUMNS if kind == "aps" else "*"
+        clauses, where_args = self._inventory_where(kind, since, until, q, band, muted,
+                                                    trusted, role, client_min)
+        if kind == "aps":
+            cols, args = _AP_COLUMNS, []
+        else:
+            cols, args = f"*, {_ROLE_SQL} AS role", [int(client_min)]
+        args += where_args
         sql = f"SELECT {cols} FROM {table}"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
@@ -522,13 +563,18 @@ class Store:
     def inventory_coverage(self, kind: str, q: Query, since: Optional[float],
                            until: Optional[float], *, band: str = "all",
                            muted: Optional[Iterable[str]] = None,
-                           trusted: bool = False) -> dict:
+                           trusted: bool = False, role: str = "clients",
+                           client_min: int = 5) -> dict:
         """Which MAC terms of a list match no row in this scope with these filters,
-        and which of those the other inventory table holds (same scope, no filters)."""
+        and which of those the other inventory table holds (same scope, no filters
+        but the Devices tab's default role, so a pure AP is never pointed there).
+        ``role`` applies when *kind* is devices."""
         missing = self._terms_missing(kind, q.macs, since, until, band=band,
-                                      muted=muted, trusted=trusted)
+                                      muted=muted, trusted=trusted, role=role,
+                                      client_min=client_min)
         other = "aps" if kind == "devices" else "devices"
-        absent_there = set(self._terms_missing(other, tuple(missing), since, until))
+        absent_there = set(self._terms_missing(other, tuple(missing), since, until,
+                                               role="clients", client_min=client_min))
         return {"asked": len(q.macs), "missing": missing,
                 "other_tab": [m for m in missing if m not in absent_there],
                 "truncated": q.truncated}

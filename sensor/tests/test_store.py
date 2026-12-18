@@ -13,7 +13,7 @@ from spectre.store import Store
 def device(mac, last_seen, **kw):
     d = {"mac": mac, "first_seen": last_seen, "last_seen": last_seen,
          "bands": "2.4GHz", "last_rssi": -50, "min_rssi": -50, "max_rssi": -50,
-         "frames": 1, "is_random": 0, "last_ssid": None}
+         "frames": 1, "is_random": 0, "last_ssid": None, "client_frames": 0}
     d.update(kw)
     return d
 
@@ -143,6 +143,97 @@ class TestInventory(StoreCase):
                          {"00:00:5E:00:53:02", "00:00:5E:00:53:03"})
 
 
+RA, RD, ABSENT = "00:00:5E:00:53:01", "00:00:5E:00:53:10", "00:00:5E:00:53:99"
+
+
+class TestDeviceRole(StoreCase):
+    """Role is derived at read time from AP evidence and a ToDS data count (#205)."""
+
+    def roles(self, **kw):
+        return {d["mac"]: d["role"] for d in self.store.list_devices(**kw)}
+
+    def test_role_from_access_points(self):
+        self.store.upsert_aps([ap(RA, 100)])
+        self.store.upsert_devices([device(RA, 100, client_frames=0), device(RD, 100)])
+        self.assertEqual(self.roles(), {RD: "client"})
+        self.assertEqual(self.roles(role="ap"), {RA: "ap"})
+        self.assertEqual(self.roles(role="client"), {RD: "client"})
+        self.assertEqual(self.roles(role="all"), {RA: "ap", RD: "client"})
+        [row] = self.store.list_devices(role="ap")
+        self.assertEqual(row["client_frames"], 0)
+
+    def test_both_needs_min(self):
+        self.store.upsert_aps([ap(RA, 100)])
+        self.store.upsert_devices([device(RA, 100, client_frames=4)])
+        self.assertEqual(self.roles(role="all"), {RA: "ap"})
+        self.assertEqual(self.roles(), {})
+        self.store.upsert_devices([device(RA, 101, client_frames=5)])
+        self.assertEqual(self.roles(), {RA: "both"})
+        self.assertEqual(self.roles(role="both"), {RA: "both"})
+        # The threshold is the caller's (a setting), not a constant.
+        self.assertEqual(self.roles(role="all", client_min=6), {RA: "ap"})
+
+    def test_known_network_case_insensitive_role(self):
+        self.store.add_known_network("X", RA.lower(), None)
+        self.store.upsert_devices([device(RA, 100), device(RD, 100)])
+        self.assertEqual(self.roles(role="all"), {RA: "ap", RD: "client"})
+        self.assertEqual(self.roles(), {RD: "client"})
+        # An older row stored lowercase (before add_known_network uppercased).
+        other = "00:00:5E:00:53:20"
+        with self.store._lock:
+            self.store._db.execute("INSERT INTO known_networks(ssid,bssid) VALUES(?,?)",
+                                   ("Y", other.lower()))
+            self.store._db.commit()
+        self.store.upsert_devices([device(other, 100)])
+        self.assertEqual(self.roles(role="all")[other], "ap")
+
+    def test_upsert_never_lowers_client_frames(self):
+        self.store.upsert_devices([device(RD, 100, client_frames=7)])
+        self.store.upsert_devices([device(RD, 200, client_frames=0)])
+        [row] = self.store.list_devices(role="all")
+        self.assertEqual(row["client_frames"], 7)
+        self.store.upsert_devices([device(RD, 300, client_frames=9)])
+        self.assertEqual(self.store.list_devices(role="all")[0]["client_frames"], 9)
+
+    def test_upsert_without_client_frames_reads_zero(self):
+        d = device(RD, 100)
+        d.pop("client_frames", None)
+        self.store.upsert_devices([d])
+        self.assertEqual(self.store.list_devices()[0]["client_frames"], 0)
+
+    def test_migrate_adds_client_frames(self):
+        import sqlite3
+        path = self.tmp.file("old.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE devices (mac TEXT PRIMARY KEY, first_seen REAL,"
+                   " last_seen REAL, bands TEXT, last_rssi INTEGER, min_rssi INTEGER,"
+                   " max_rssi INTEGER, frames INTEGER DEFAULT 0,"
+                   " is_random INTEGER DEFAULT 0, last_ssid TEXT)")
+        db.execute("INSERT INTO devices(mac,last_seen) VALUES(?,?)", (RD, 100))
+        db.commit()
+        db.close()
+        old = Store(path)
+        try:
+            [row] = old.list_devices(role="all")
+            self.assertEqual((row["client_frames"], row["role"]), (0, "client"))
+        finally:
+            old.close()
+
+    def test_coverage_points_ap_to_other_tab(self):
+        self.store.upsert_aps([ap(RA, 100)])
+        self.store.upsert_devices([device(RA, 100), device(RD, 100)])
+        q = parse_query(f"{RA} {RD} {ABSENT}")
+        cov = self.store.inventory_coverage("devices", q, None, None)
+        self.assertEqual(cov["missing"], ["00005e005301", "00005e005399"])
+        self.assertEqual(cov["other_tab"], ["00005e005301"])
+        # With every role the AP's own device row is found.
+        cov = self.store.inventory_coverage("devices", q, None, None, role="all")
+        self.assertEqual(cov["missing"], ["00005e005399"])
+        # Partial terms take the same role filter.
+        cov = self.store.inventory_coverage("devices", parse_query("53:01"), None, None)
+        self.assertEqual(cov["missing"], ["5301"])
+
+
 class TestThreatsAndSummaries(StoreCase):
 
     def test_threat_roundtrip_with_rank_and_detail(self):
@@ -243,7 +334,8 @@ class TestInventoryQuery(StoreCase):
             device(D1, 300, bands="2.4GHz", last_rssi=-40),
             device(D2, 200, bands="2.4GHz,5GHz", last_rssi=-80, last_ssid="CoffeeShop"),
             device(D3, 100, bands="5GHz", last_rssi=None),
-            # An AP's own frames also list it as a device today.
+            # An AP's own frames also give it a device row; it is hidden from the
+            # default (clients) list, so these filter tests ask for every role.
             device(A1, 50, bands="2.4GHz", last_rssi=-30),
         ])
         self.store.upsert_aps([
@@ -253,6 +345,7 @@ class TestInventoryQuery(StoreCase):
         ])
 
     def devs(self, **kw):
+        kw.setdefault("role", "all")
         return [d["mac"] for d in self.store.list_devices(**kw)]
 
     def aps(self, **kw):
@@ -360,7 +453,8 @@ class TestInventoryQuery(StoreCase):
         aps = self.store.inventory_coverage("aps", parse_query(f"{A1} {D2}"), None, None,
                                             trusted=True)
         self.assertEqual(aps["missing"], ["00005e0053a1", "00005e005302"])
-        self.assertEqual(aps["other_tab"], ["00005e0053a1", "00005e005302"])
+        # A1's own device row is a pure AP, hidden on the Devices tab by default.
+        self.assertEqual(aps["other_tab"], ["00005e005302"])
         # Scope: the archived A3 is missing from the active window.
         act = self.store.inventory_coverage("aps", parse_query(f"{A1} {A3}"), 100, None)
         self.assertEqual(act["missing"], ["00005e0053a3"])
