@@ -542,6 +542,12 @@ class Store:
                         self._fts_put("ap", a["bssid"], _ap_index(dict(row)))
                 self._db.commit()
 
+    def get_ap(self, bssid: str) -> Optional[dict]:
+        """One stored AP row by exact BSSID, or None (#207 restart seeding)."""
+        row = self._read().execute(
+            f"SELECT {_AP_COLUMNS} FROM access_points WHERE bssid=?", (bssid,)).fetchone()
+        return dict(row) if row else None
+
     def list_devices(self, limit: int = 500, since: Optional[float] = None,
                      until: Optional[float] = None, *, q: Optional[Query] = None,
                      band: str = "all", muted: Optional[Iterable[str]] = None,

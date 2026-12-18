@@ -367,6 +367,10 @@ MUTATIONS = [
      'f"SELECT bssid FROM access_points WHERE last_seen < ? AND NOT ({_TRUSTED})",',
      'f"SELECT bssid FROM access_points WHERE last_seen < ? AND NOT (upper(bssid) IN (SELECT upper(bssid) FROM known_networks))",',
      "test_prune_keeps_known_beaconed_only"),
+    ("get-ap-any-row",
+     'f"SELECT {_AP_COLUMNS} FROM access_points WHERE bssid=?", (bssid,)).fetchone()',
+     'f"SELECT {_AP_COLUMNS} FROM access_points WHERE bssid<>? ORDER BY bssid", (bssid,)).fetchone()',
+     "test_get_ap_reads_one_row"),
 ]
 
 SURVIVORS = {}

@@ -436,6 +436,13 @@ class TestInferredApStore(StoreCase):
         hits = {(r["kind"], r["ref"]) for r in self.store.search("examplenet")["results"]}
         self.assertIn(("ap", RA), hits)
 
+    def test_get_ap_reads_one_row(self):
+        self.store.upsert_aps([ap(RA, 100), ap("00:00:5E:00:53:02", 200, observed_via="data")])
+        r = self.store.get_ap(RA)
+        self.assertEqual((r["bssid"], r["ssid"], r["observed_via"]), (RA, "ExampleNet", "beacon"))
+        self.assertEqual(self.store.get_ap("00:00:5E:00:53:02")["observed_via"], "data")
+        self.assertIsNone(self.store.get_ap("00:00:5E:00:53:99"))
+
     def test_ap_without_observed_via_is_beaconed(self):
         self.store.upsert_aps([ap(RA, 100)])
         self.assertEqual(self.one()["observed_via"], "beacon")

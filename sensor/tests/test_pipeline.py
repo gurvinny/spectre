@@ -571,15 +571,34 @@ class TestInferredAps(PipelineCase):
 
     def test_restart_keeps_beaconed_ap(self):
         t = time.time()
-        self.ingest(t, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
-                    ssid="ExampleNet", ch=6)
+        for i in range(3):
+            self.ingest(t + i, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
+                        ssid="ExampleNet", ch=6, rssi=-40)
+        self.store.add_known_network("ExampleNet", B, None)
         self.pipe._flush_inventory()
         # A fresh pipeline over the same DB hears B only through data.
         self.pipe = Pipeline(self.store, self.cfg)
         for i in range(5):
-            self.tods(t + 10 + i)
+            self.tods(t + 10 + i, ch=11, rssi=-75)
         b = self.aps()[B]
-        self.assertEqual((b["observed_via"], b["ssid"]), ("beacon", "ExampleNet"))
+        # Nothing is downgraded or blanked: the stored row seeds the new map entry.
+        self.assertEqual((b["observed_via"], b["ssid"], b["last_rssi"], b["beacons"],
+                          b["channels"], b["first_seen"]),
+                         ("beacon", "ExampleNet", -40, 3, "6", t))
+        ov = self.pipe.overview()
+        self.assertEqual((ov["known_aps"], ov["inferred_aps"]), (1, 0))
+
+    def test_restart_keeps_inferred_ap_first_seen(self):
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i, ch=6)
+        self.pipe._flush_inventory()
+        self.pipe = Pipeline(self.store, self.cfg)
+        for i in range(5):
+            self.tods(t + 100 + i, ch=11)
+        b = self.aps()[B]
+        self.assertEqual((b["observed_via"], b["first_seen"], b["last_seen"], b["channels"]),
+                         ("data", t + 4, t + 104, "6,11"))
 
 
 class TestThreats(PipelineCase):

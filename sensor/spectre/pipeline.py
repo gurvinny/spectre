@@ -298,6 +298,18 @@ class Pipeline:
         if len(times) < inferred_min(self.cfg("inferred_ap_min_frames")):
             return
         del self._ap_candidates[bssid]
+        # After a restart the map is empty but the store may know this AP: seed
+        # from the stored row (once per BSSID per process), so a beaconed AP is
+        # never blanked or counted as inferred, and an inferred one keeps its
+        # first_seen and channels.
+        stored = self.store.get_ap(bssid)
+        if stored is not None:
+            self._aps[bssid] = {
+                **stored, "ssid": stored["ssid"] or "",
+                "channels": {int(c) for c in (stored["channels"] or "").split(",") if c.isdigit()},
+                "is_known": int(self._trusted(bssid, stored))}
+            self._infer_ap(ev, bssid)   # refreshes it only if it is still inferred
+            return
         self._aps[bssid] = {
             "bssid": bssid, "ssid": "", "band": ev.band,
             "channels": set() if ev.ch is None else {ev.ch},
