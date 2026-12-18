@@ -518,20 +518,33 @@ function ConnectedTo({ d, phone = false }: { d: Device; phone?: boolean }) {
   );
 }
 
-/** What a device probes for: the newest SSID and +N, the full list on hover and focus. */
+/**
+ * What a device probes for. The table shows the newest SSID; with more, "+N" is a
+ * native disclosure (a tab stop that Enter or a click opens) listing them all, with
+ * the list in its title for hover. Phone cards list every SSID (at most 8): no hover
+ * on touch.
+ */
 function ProbingFor({ d, phone = false }: { d: Device; phone?: boolean }) {
   const p = probingLabel(d);
   if (!p) return phone ? null : <span className="text-ink-mute">—</span>;
-  const id = `probes-${d.mac}${phone ? "-m" : ""}`;
-  const list = p.all.join(", ");
+  if (phone) {
+    return (
+      <p className="text-sm text-phosphor-dim break-words">
+        <span className="text-ink-mute mr-2">Probing for</span>
+        {p.all.join(", ")}
+      </p>
+    );
+  }
+  if (p.more === 0) return <span className="text-phosphor-dim break-words">{p.first}</span>;
   return (
-    <p className={cn("text-phosphor-dim break-words", phone && "text-sm")}>
-      {phone && <span className="text-ink-mute mr-2">Probing for</span>}
-      <span tabIndex={0} title={list} aria-describedby={id} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+    <details className="group text-phosphor-dim">
+      <summary title={p.all.join(", ")} className="cursor-pointer list-none rounded-sm break-words [&::-webkit-details-marker]:hidden">
         {p.first}
-        {p.more > 0 && <span className="ml-1.5 text-xs text-ink-mute">+{p.more}</span>}
-      </span>
-      <span id={id} className="sr-only">Probing for {list}</span>
-    </p>
+        <span className="ml-1.5 text-xs text-ink-mute group-open:hidden">+{p.more}</span>
+      </summary>
+      <ul className="mt-1 space-y-0.5 text-xs" aria-label="Probing for">
+        {p.all.map((ssid) => <li key={ssid} className="break-words">{ssid}</li>)}
+      </ul>
+    </details>
   );
 }

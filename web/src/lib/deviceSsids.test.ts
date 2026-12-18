@@ -40,5 +40,6 @@ test("no probes reads as none", () => {
 });
 
 test("the AP link opens the APs tab searched to that BSSID", () => {
-  assert.equal(apLinkHref(AP), "/inventory?q=00%3A00%3A5E%3A00%3A53%3A01");
+  // Every scope: an AP heard only a while ago (archived) still has its row.
+  assert.equal(apLinkHref(AP), "/inventory?scope=all&q=00%3A00%3A5E%3A00%3A53%3A01");
 });

@@ -416,29 +416,51 @@ test.describe("device roles layout (#205)", () => {
 
 test.describe("device association (#206)", () => {
   test("device shows Connected to and Probing for", async ({ page }) => {
+    // A fresh sim needs a few seconds to hear beacons, data and probes.
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const aps = new Set((await apiRows(page, "/api/access-points")).map((a) => String(a.bssid)));
+    let aps = new Set<string>();
     let devs: Record<string, unknown>[] = [];
     await expect.poll(async () => {
+      aps = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
       devs = await apiRows(page, "/api/devices?scope=all&limit=2000");
-      return devs.some((d) => aps.has(String(d.assoc_bssid))) && devs.some((d) => (d.probed_ssids as string[]).length > 0);
-    }, { timeout: 30_000 }).toBe(true);
+      return devs.some((d) => aps.has(String(d.assoc_bssid))) && devs.some((d) => (d.probed_ssids as string[]).length > 1);
+    }, { timeout: 60_000 }).toBe(true);
     const linked = devs.find((d) => aps.has(String(d.assoc_bssid)))!;
     const bssid = String(linked.assoc_bssid);
-    const prober = devs.find((d) => (d.probed_ssids as string[]).length > 0)!;
-    const probed = prober.probed_ssids as string[];
+    const prober = devs.find((d) => (d.probed_ssids as string[]).length > 1)!;
+    const mac = String(prober.mac);
+    // The sim keeps probing, so compare against the list as the page rendered it.
+    const probesNow = async () =>
+      ((await apiRows(page, `/api/devices?scope=all&q=${encodeURIComponent(mac)}`))[0].probed_ssids as string[]);
 
-    await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(String(prober.mac))}`);
+    await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(mac)}`);
     const probeCell = page.locator("table.data-table:visible tbody tr").first().locator("td").nth(3);
-    await expect(probeCell).toContainText(probed[0]);
-    if (probed.length > 1) await expect(probeCell).toContainText(`+${probed.length - 1}`);
-    await expect(probeCell.locator("[title]")).toHaveAttribute("title", probed.join(", "));
+    // Keyboard: the "+N" disclosure is a tab stop and opens the full list.
+    const more = probeCell.getByRole("group").locator("summary");
+    await expect(more).toContainText(/\+\d/);
+    const n = Number((await more.innerText()).match(/\+(\d+)/)![1]);
+    const items = probeCell.getByRole("listitem");
+    await expect(items.first()).toBeHidden();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(items.first()).toBeVisible();
+    const shown = await items.allInnerTexts();
+    expect(shown.length).toBe(n + 1);
+    await expect.poll(async () => (await probesNow()).slice(0, shown.length).join("|")).toContain(shown[0]);
+
+    // Phone: the card lists every probed SSID, no hover needed.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const card = page.getByRole("list", { name: "Client devices" }).getByRole("listitem").first();
+    await expect(card).toContainText("Probing for");
+    for (const ssid of shown) await expect(card).toContainText(ssid);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(String(linked.mac))}`);
     const link = page.locator("table.data-table:visible tbody tr").first().locator("td").nth(2).getByRole("link");
     await expect(link).toContainText(bssid);
     await link.click();
-    await expect(page).toHaveURL(/\/inventory\?q=/);
+    await expect(page).toHaveURL(/\/inventory\?scope=all&q=/);
     expect(new URL(page.url()).searchParams.get("q")).toBe(bssid);
     expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
     await expect.poll(async () => column(page, 1)).toContain(bssid);

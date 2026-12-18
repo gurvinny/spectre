@@ -14,8 +14,10 @@ export const MUTATIONS = [
    "no probes reads as none"],
   ["missing-probes-crash", "const all = d.probed_ssids ?? [];", "const all = d.probed_ssids;",
    "no probes reads as none"],
-  ["link-wrong-tab", 'tab: "aps", q: bssid', 'tab: "devices", q: bssid',
+  ["link-active-scope", 'scope: "all", q: bssid', 'q: bssid',
    "the AP link opens the APs tab searched to that BSSID"],
-  ["link-drops-query", 'tab: "aps", q: bssid', 'tab: "aps", q: ""',
+  ["link-wrong-tab", 'tab: "aps", scope', 'tab: "devices", scope',
+   "the AP link opens the APs tab searched to that BSSID"],
+  ["link-drops-query", 'scope: "all", q: bssid', 'scope: "all", q: ""',
    "the AP link opens the APs tab searched to that BSSID"],
 ];

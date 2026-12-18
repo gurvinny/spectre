@@ -32,7 +32,7 @@ export function probingLabel(d: Device): ProbingLabel | null {
   return { first: all[0], more: all.length - 1, all };
 }
 
-/** The Inventory URL of the APs tab searched to one BSSID. */
+/** The Inventory URL of the APs tab searched to one BSSID, in every scope. */
 export function apLinkHref(bssid: string): string {
-  return `/inventory${toInventoryParams({ ...DEFAULT_INV, tab: "aps", q: bssid })}`;
+  return `/inventory${toInventoryParams({ ...DEFAULT_INV, tab: "aps", scope: "all", q: bssid })}`;
 }
