@@ -7,7 +7,7 @@
  */
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Segmented } from "@/components/ui";
@@ -166,6 +166,9 @@ function SortFilterButton({
   reset: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Desktop popover: room between the trigger and the viewport bottom, so a short
+  // screen scrolls the popover instead of the page.
+  const [popMax, setPopMax] = useState<number | undefined>(undefined);
   const phone = usePhone();
   const wrap = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -196,6 +199,17 @@ function SortFilterButton({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || phone) return;
+    const fit = () => {
+      const bottom = trigger.current?.getBoundingClientRect().bottom ?? 0;
+      setPopMax(Math.max(160, window.innerHeight - bottom - 16));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, phone]);
 
   // The phone sheet is modal: focus moves in on open and Tab / Shift+Tab wrap inside it.
   useEffect(() => {
@@ -314,7 +328,8 @@ function SortFilterButton({
         <div
           role="dialog"
           aria-label="Sort and filter"
-          className="z-50 absolute right-0 top-full mt-2 w-72 rounded-lg border border-line bg-surface shadow-xl p-4 flex flex-col gap-4"
+          style={{ maxHeight: popMax }}
+          className="z-50 absolute right-0 top-full mt-2 w-72 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface shadow-xl p-4 flex flex-col gap-4"
         >
           {panel("pop")}
         </div>

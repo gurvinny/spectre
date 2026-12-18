@@ -329,13 +329,14 @@ test("phone sort sheet takes focus and keeps it inside", async ({ page }) => {
 test.describe("device roles (#205)", () => {
   test("APs are not listed as devices", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const bssids = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
-    expect(bssids.size).toBeGreaterThan(0);
+    // Pure APs only: a MAC that beacons AND sends client data (role both) belongs in the list.
+    const pureAps = new Set((await apiRows(page, "/api/devices?scope=all&role=ap")).map((d) => String(d.mac)));
+    expect(pureAps.size).toBeGreaterThan(0);
     await page.goto("/inventory?tab=devices&scope=all");
     await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
     const macs = (await column(page, 0)).map(macOf);
     expect(macs.length).toBeGreaterThan(0);
-    expect(macs.filter((m) => bssids.has(m))).toEqual([]);
+    expect(macs.filter((m) => pureAps.has(m))).toEqual([]);
   });
 
   test("APs only shows access points", async ({ page }) => {
@@ -381,6 +382,19 @@ test.describe("device roles layout (#205)", () => {
       })
       .map((s) => s.textContent));
     expect(clipped).toEqual([]);
+  });
+
+  test("desktop popover fits a 720px screen without a page scroll", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/inventory?tab=devices&scope=all");
+    await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+    const panel = await openPanel(page);
+    const box = (await panel.boundingBox())!;
+    expect(box.y + box.height, "popover bottom is on screen").toBeLessThanOrEqual(720);
+    const done = panel.getByRole("button", { name: "Done" });
+    await done.scrollIntoViewIfNeeded();
+    await expect(done).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY), "no page scroll").toBe(0);
   });
 
   test("phone sort sheet fits a short screen and scrolls", async ({ page }) => {
