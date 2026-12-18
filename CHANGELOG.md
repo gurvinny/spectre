@@ -18,12 +18,21 @@ release names the firmware it ships.
   and a reload keeps it.
 - Global search takes a MAC list too, and offers "Open all in Inventory".
 - The header search box grows into the free space, so its full label shows instead of being cut off.
+- Inventory Devices gets a Show filter (Clients, Clients only, APs only, AP + client, All) and an AP+C
+  badge on a device that also beacons as an access point. Settings > Retention adds "AP client
+  evidence" (#205).
 
 ### Sensor
 - `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied in SQL
   before the row limit, so unrelated rows no longer crowd matches out. Responses add `capped` (the limit
   was hit) and, for a list of 2+ MACs, `coverage`. A MAC list is read up to its first 64 MACs.
 - `/api/search` returns the MACs it parsed (`macs`) alongside `results`.
+- Access points are no longer listed or counted as client devices. A device's role (client, ap or
+  both) is derived when the inventory is read: an AP is a MAC that beacons or that Known Networks
+  names, and it also counts as a client only after `client_evidence_min_frames` (default 5) ToDS data
+  frames. Probe requests, AUTH and ASSOC never count. `/api/devices?role=clients|client|ap|both|all`
+  (default `clients`); the `devices` count in the overview and the Wazuh summary follows the same
+  rule (#205).
 - The session cookie is marked `Secure` when the console is reached over HTTPS, directly or through a
   trusted proxy's `X-Forwarded-Proto`. `SPECTRE_SECURE_COOKIE=true|false` forces it either way; plain
   HTTP setups keep working unchanged (#198).
