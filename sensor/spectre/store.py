@@ -70,8 +70,35 @@ _ROLE_SQL = (f"(CASE WHEN {_AP_EVIDENCE} THEN (CASE WHEN coalesce(client_frames,
 _ROLE_WHERE = {"clients": "!= 'ap'", "client": "= 'client'", "ap": "= 'ap'",
                "both": "= 'both'", "all": None}
 # (table, key column, SSID column) per inventory kind.
-_INV = {"devices": ("devices", "mac", "last_ssid"),
+_INV = {"devices": ("devices", "mac", "last_probed_ssid"),
         "aps": ("access_points", "bssid", "ssid")}
+
+
+# Device columns an inventory read returns. `last_ssid` stays in the table (no
+# destructive migration) but is retired (#206): what a device probes for and
+# the AP it is connected to are separate fields.
+_DEVICE_COLUMNS = ("mac,first_seen,last_seen,bands,last_rssi,min_rssi,max_rssi,frames,"
+                   "is_random,client_frames,assoc_bssid,assoc_seen,last_probed_ssid,"
+                   "probed_ssids")
+# The connected AP's SSID, read now so a beacon heard later fills it in.
+_ASSOC_SSID = ("(SELECT nullif(a.ssid,'') FROM access_points a"
+               " WHERE a.bssid = devices.assoc_bssid) AS assoc_ssid")
+# Each probed SSID of a device row (a JSON array; anything else reads as none).
+_PROBED_EACH = ("json_each(CASE WHEN json_valid(devices.probed_ssids)"
+                " AND json_type(devices.probed_ssids) = 'array'"
+                " THEN devices.probed_ssids ELSE '[]' END)")
+
+
+def _probed_list(raw: Any) -> list[str]:
+    """A stored ``probed_ssids`` value as a list of SSIDs; [] when it is not a
+    JSON array of strings."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        return []
+    return v
 
 
 def _norm_sql(col: str) -> str:
@@ -126,8 +153,12 @@ CREATE TABLE IF NOT EXISTS devices (
     max_rssi    INTEGER,
     frames      INTEGER DEFAULT 0,
     is_random   INTEGER DEFAULT 0,
-    last_ssid   TEXT,
-    client_frames INTEGER DEFAULT 0   -- ToDS data frames sent (#205)
+    last_ssid   TEXT,             -- retired (#206): no longer written or read
+    client_frames INTEGER DEFAULT 0,  -- ToDS data frames sent (#205)
+    assoc_bssid TEXT,             -- AP of the newest data frame to/from it (#206)
+    assoc_seen  REAL,
+    last_probed_ssid TEXT,
+    probed_ssids TEXT             -- JSON array, most recent first, capped
 );
 
 CREATE TABLE IF NOT EXISTS access_points (
@@ -253,7 +284,12 @@ _FRAME_V2_COLUMNS = (
     ("eapol", "INTEGER"), ("probe_fp", "TEXT"), ("ouis", "TEXT"),
 )
 # Columns added to `devices` after the first release, added by `_migrate`.
-_DEVICE_ADDED_COLUMNS = (("client_frames", "INTEGER DEFAULT 0"),)
+_DEVICE_ADDED_COLUMNS = (("client_frames", "INTEGER DEFAULT 0"), ("assoc_bssid", "TEXT"),
+                         ("assoc_seen", "REAL"), ("last_probed_ssid", "TEXT"),
+                         ("probed_ssids", "TEXT"))
+# Defaults for device dict keys a caller may leave out.
+_DEVICE_DEFAULTS = {"client_frames": 0, "assoc_bssid": None, "assoc_seen": None,
+                    "last_probed_ssid": None, "probed_ssids": None}
 _INSERT_FRAME = (f"INSERT INTO frames({','.join(FRAME_COLUMNS)}) "
                  f"VALUES({','.join('?' * len(FRAME_COLUMNS))})")
 
@@ -289,10 +325,11 @@ def _norm(mac: Optional[str]) -> str:
 
 def _device_index(d: dict) -> tuple[str, str, str, str]:
     mac = d.get("mac") or ""
-    ssid = d.get("last_ssid") or ""
+    ssid = d.get("last_probed_ssid") or ""
+    probed = " ".join(_probed_list(d.get("probed_ssids")))
     rnd = "random randomized" if d.get("is_random") else ""
-    return (f"{mac} {_norm(mac)} {ssid} {rnd}".strip(), ssid or mac, mac,
-            d.get("bands") or "")
+    return (" ".join(p for p in (mac, _norm(mac), ssid, probed, rnd) if p),
+            ssid or mac, mac, d.get("bands") or "")
 
 
 def _ap_index(a: dict) -> tuple[str, str, str, str]:
@@ -415,25 +452,40 @@ class Store:
         for i in range(0, len(devices), UPSERT_CHUNK):
             with self._lock:
                 for d in devices[i:i + UPSERT_CHUNK]:
-                    # A fresh in-memory row (after a restart) restarts the count at
-                    # 0, so the update keeps the larger: evidence never goes down.
-                    self._db.execute(
+                    # A fresh in-memory row (after a restart) knows nothing yet, so
+                    # evidence merges: the larger count, the newer association, and
+                    # the stored probes while the fresh list is empty.
+                    row = self._db.execute(
                         "INSERT INTO devices(mac,first_seen,last_seen,bands,last_rssi,"
-                        "min_rssi,max_rssi,frames,is_random,last_ssid,client_frames) "
+                        "min_rssi,max_rssi,frames,is_random,client_frames,assoc_bssid,"
+                        "assoc_seen,last_probed_ssid,probed_ssids) "
                         "VALUES(:mac,:first_seen,:last_seen,:bands,:last_rssi,"
-                        ":min_rssi,:max_rssi,:frames,:is_random,:last_ssid,"
-                        ":client_frames) "
+                        ":min_rssi,:max_rssi,:frames,:is_random,:client_frames,"
+                        ":assoc_bssid,:assoc_seen,:last_probed_ssid,:probed_ssids) "
                         "ON CONFLICT(mac) DO UPDATE SET "
                         "last_seen=excluded.last_seen, bands=excluded.bands, "
                         "last_rssi=excluded.last_rssi, "
                         "min_rssi=MIN(devices.min_rssi,excluded.min_rssi), "
                         "max_rssi=MAX(devices.max_rssi,excluded.max_rssi), "
-                        "frames=excluded.frames, last_ssid=excluded.last_ssid, "
+                        "frames=excluded.frames, "
                         "client_frames=MAX(coalesce(devices.client_frames,0),"
-                        "excluded.client_frames)",
-                        {"client_frames": 0, **d})
+                        "excluded.client_frames), "
+                        "assoc_bssid=CASE WHEN excluded.assoc_seen > "
+                        "coalesce(devices.assoc_seen,0) THEN excluded.assoc_bssid "
+                        "ELSE devices.assoc_bssid END, "
+                        "assoc_seen=CASE WHEN excluded.assoc_seen > "
+                        "coalesce(devices.assoc_seen,0) THEN excluded.assoc_seen "
+                        "ELSE devices.assoc_seen END, "
+                        "probed_ssids=CASE WHEN excluded.probed_ssids IS NULL OR "
+                        "excluded.probed_ssids = '[]' THEN devices.probed_ssids "
+                        "ELSE excluded.probed_ssids END, "
+                        "last_probed_ssid=coalesce(excluded.last_probed_ssid,"
+                        "devices.last_probed_ssid) "
+                        "RETURNING mac,last_probed_ssid,probed_ssids,is_random,bands",
+                        {**_DEVICE_DEFAULTS, **d}).fetchone()
                     if self._fts:
-                        self._fts_put("device", d["mac"], _device_index(d))
+                        # Index the merged row, so stored probes stay searchable.
+                        self._fts_put("device", d["mac"], _device_index(dict(row)))
                 self._db.commit()
 
     def upsert_aps(self, aps: list[dict]) -> None:
@@ -460,15 +512,24 @@ class Store:
                      until: Optional[float] = None, *, q: Optional[Query] = None,
                      band: str = "all", muted: Optional[Iterable[str]] = None,
                      sort: str = "recent", role: str = "clients",
-                     client_min: int = 5) -> list[dict]:
+                     client_min: int = 5, assoc_expiry: float = 300.0,
+                     now: Optional[float] = None) -> list[dict]:
         """Scoped device list. ``muted`` is the set to filter TO (None = no filter).
         ``role`` filters on the derived role (default: clients, i.e. not pure APs);
-        ``client_min`` is the ToDS data count that makes an AP also a client."""
+        ``client_min`` is the ToDS data count that makes an AP also a client.
+        An association older than ``assoc_expiry`` seconds at ``now`` reads as
+        null (the stored fields are kept)."""
         if sort == "beacons":
             raise ValueError("devices have no beacon count")
-        return self._list_inventory("devices", limit, since, until, q=q, band=band,
+        rows = self._list_inventory("devices", limit, since, until, q=q, band=band,
                                     muted=muted, sort=sort, role=role,
                                     client_min=client_min)
+        now = time.time() if now is None else now
+        for r in rows:
+            if r["assoc_seen"] is None or now - r["assoc_seen"] > assoc_expiry:
+                r["assoc_bssid"] = r["assoc_seen"] = r["assoc_ssid"] = None
+            r["probed_ssids"] = _probed_list(r["probed_ssids"])
+        return rows
 
     def list_aps(self, limit: int = 500, since: Optional[float] = None,
                  until: Optional[float] = None, *, q: Optional[Query] = None,
@@ -509,12 +570,16 @@ class Store:
                 args.append(f"%{_like_escape(m)}%")
             if q.text:
                 ands = []
+                probed = ("OR EXISTS(SELECT 1 FROM " + _PROBED_EACH +
+                          " WHERE lower(value) LIKE ? ESCAPE '\\') "
+                          if kind == "devices" else "")
                 for t in q.text:
                     ands.append(f"(lower(coalesce({ssid},'')) LIKE ? ESCAPE '\\' "
+                                f"{probed}"
                                 f"OR lower({key}) LIKE ? ESCAPE '\\' "
                                 f"OR {_norm_sql(key)} LIKE ? ESCAPE '\\')")
                     pat = f"%{_like_escape(t)}%"
-                    args.extend([pat, pat, pat])
+                    args.extend([pat] * (4 if probed else 3))
                 ors.append("(" + " AND ".join(ands) + ")")
             clauses.append("(" + " OR ".join(ors) + ")")
         if band != "all":
@@ -551,7 +616,8 @@ class Store:
         if kind == "aps":
             cols, args = _AP_COLUMNS, []
         else:
-            cols, args = f"*, {_ROLE_SQL} AS role", [int(client_min)]
+            cols, args = f"{_DEVICE_COLUMNS}, {_ASSOC_SSID}, {_ROLE_SQL} AS role", \
+                [int(client_min)]
         args += where_args
         sql = f"SELECT {cols} FROM {table}"
         if clauses:
@@ -934,7 +1000,8 @@ class Store:
             with self._lock:
                 self._db.execute("DELETE FROM search_fts")
                 for r in self._db.execute(
-                        "SELECT mac,last_ssid,is_random,bands FROM devices"):
+                        "SELECT mac,last_probed_ssid,probed_ssids,is_random,bands "
+                        "FROM devices"):
                     self._fts_put("device", r["mac"], _device_index(dict(r)))
                 for r in self._db.execute(
                         "SELECT bssid,ssid,channels,band FROM access_points"):
@@ -992,7 +1059,8 @@ class Store:
         AND'd."""
         out: list[dict] = []
         for table, key, ssid, cols, kind in (
-                ("devices", "mac", "last_ssid", "mac,last_ssid,bands", "device"),
+                ("devices", "mac", "last_probed_ssid", "mac,last_probed_ssid,bands",
+                 "device"),
                 ("access_points", "bssid", "ssid", "bssid,ssid,band", "ap")):
             ors, args = [], []
             for m in q.macs:
@@ -1000,11 +1068,13 @@ class Store:
             texts = [t.replace("%", "").replace("_", "") for t in q.text]
             texts = [t for t in texts if t]
             if texts:
+                probed = (f"OR EXISTS(SELECT 1 FROM {_PROBED_EACH} WHERE value LIKE ?) "
+                          if kind == "device" else "")
                 ors.append("(" + " AND ".join(
-                    f"({key} LIKE ? OR {ssid} LIKE ? OR {_norm_sql(key)} LIKE ?)"
+                    f"({key} LIKE ? OR {ssid} LIKE ? {probed}OR {_norm_sql(key)} LIKE ?)"
                     for _ in texts) + ")")
                 for t in texts:
-                    args.extend([f"%{t}%"] * 3)
+                    args.extend([f"%{t}%"] * (4 if probed else 3))
             if not ors:
                 continue
             for r in self._read().execute(

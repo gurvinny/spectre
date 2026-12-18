@@ -93,7 +93,8 @@ class TestReadsDoNotWaitForWrites(Case):
         self.store.upsert_devices([{
             "mac": AP, "first_seen": 1.0, "last_seen": 2.0, "bands": "2.4GHz",
             "last_rssi": -40, "min_rssi": -40, "max_rssi": -40, "frames": 1,
-            "is_random": 0, "last_ssid": "ExampleNet"}])
+            "is_random": 0, "last_probed_ssid": "ExampleNet",
+            "probed_ssids": '["ExampleNet"]'}])
         self.store.create_session("tok", "admin", 3600)
         self.store._lock.acquire()          # a long write in progress
         try:

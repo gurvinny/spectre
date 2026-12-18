@@ -65,8 +65,8 @@ class TestInventory(PipelineCase):
         self.assertEqual(self.store.list_aps(), [])
         [d] = self.store.list_devices()
         self.assertEqual((d["mac"], d["frames"], d["min_rssi"], d["max_rssi"],
-                          d["last_rssi"], d["last_ssid"], d["bands"]),
-                         (DEV, 3, -70, -40, -55, "Home", "2.4GHz"))
+                          d["last_rssi"], d["bands"]),
+                         (DEV, 3, -70, -40, -55, "2.4GHz"))
 
     def test_broadcast_source_is_not_inventoried(self):
         self.pipe.ingest(frame(time.time(), type="DATA", src="ff:ff:ff:ff:ff:ff"))
@@ -223,7 +223,7 @@ class TestDeviceRole(PipelineCase):
         self.ingest(t + 1, type="PROBE_RESP", src=AP, dst=DEV, bssid=AP, ssid="ExampleNet")
         self.pipe._flush_inventory()
         [row] = self.store.list_devices(role="all")
-        self.assertIsNone(row["last_ssid"])
+        self.assertEqual((row["last_probed_ssid"], row["probed_ssids"]), (None, []))
 
 
 class TestThreats(PipelineCase):

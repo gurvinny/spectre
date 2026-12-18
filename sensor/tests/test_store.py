@@ -1,4 +1,5 @@
 """SQLite persistence, retention and search. Author: gurvinny"""
+import json
 import time
 import unittest
 import unittest.mock as mock
@@ -14,6 +15,9 @@ def device(mac, last_seen, **kw):
     d = {"mac": mac, "first_seen": last_seen, "last_seen": last_seen,
          "bands": "2.4GHz", "last_rssi": -50, "min_rssi": -50, "max_rssi": -50,
          "frames": 1, "is_random": 0, "last_ssid": None, "client_frames": 0}
+    probed = kw.pop("probed", None)
+    if probed is not None:
+        d.update(probed_ssids=json.dumps(probed), last_probed_ssid=probed[0])
     d.update(kw)
     return d
 
@@ -234,6 +238,132 @@ class TestDeviceRole(StoreCase):
         self.assertEqual(cov["missing"], ["5301"])
 
 
+class TestAssociationStore(StoreCase):
+    """Association and probed SSIDs are stored as evidence and resolved at read (#206)."""
+
+    def row(self, **kw):
+        [r] = self.store.list_devices(role="all", **kw)
+        return r
+
+    def test_assoc_ssid_resolved_at_read(self):
+        self.store.upsert_devices([device(RD, 100, assoc_bssid=RA, assoc_seen=100)])
+        r = self.row(now=100)
+        self.assertEqual((r["assoc_bssid"], r["assoc_ssid"]), (RA, None))
+        self.assertNotIn("last_ssid", r)
+        self.store.upsert_aps([ap(RA, 100, ssid="ExampleNet")])
+        self.assertEqual(self.row(now=100)["assoc_ssid"], "ExampleNet")
+        # An AP heard with no SSID (hidden) reads as unknown, not "".
+        self.store.upsert_aps([ap(RA, 101, ssid="")])
+        self.assertIsNone(self.row(now=100)["assoc_ssid"])
+
+    def test_assoc_expires_at_read(self):
+        self.store.upsert_aps([ap(RA, 100)])
+        self.store.upsert_devices([device(RD, 100, assoc_bssid=RA, assoc_seen=1000)])
+        r = self.row(now=1301, assoc_expiry=300)
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"], r["assoc_ssid"]),
+                         (None, None, None))
+        r = self.row(now=1299, assoc_expiry=300)
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"], r["assoc_ssid"]),
+                         (RA, 1000, "ExampleNet"))
+        # Exactly the window old is still shown.
+        self.assertEqual(self.row(now=1300, assoc_expiry=300)["assoc_bssid"], RA)
+        # The window is the caller's (a setting).
+        self.assertIsNone(self.row(now=1011, assoc_expiry=10)["assoc_bssid"])
+        # No association at all reads null too.
+        self.store.upsert_devices([device(RA, 100)])
+        r = [d for d in self.store.list_devices(role="all", now=1000) if d["mac"] == RA][0]
+        self.assertEqual((r["assoc_bssid"], r["assoc_ssid"]), (None, None))
+
+    def test_upsert_keeps_newer_association(self):
+        other = "00:00:5E:00:53:02"
+        self.store.upsert_devices([device(RD, 100, assoc_bssid=RA, assoc_seen=200)])
+        self.store.upsert_devices([device(RD, 300, assoc_bssid=other, assoc_seen=100)])
+        r = self.row(now=200)
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"]), (RA, 200))
+        # A fresh row with no association (restart) keeps the stored one.
+        self.store.upsert_devices([device(RD, 301)])
+        self.assertEqual(self.row(now=200)["assoc_bssid"], RA)
+        self.store.upsert_devices([device(RD, 302, assoc_bssid=other, assoc_seen=300)])
+        r = self.row(now=300)
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"]), (other, 300))
+
+    def test_upsert_keeps_probes_when_fresh_row_empty(self):
+        self.store.upsert_devices([device(RD, 100, probed=["A", "B"])])
+        self.store.upsert_devices([device(RD, 200, probed_ssids="[]")])
+        r = self.row()
+        self.assertEqual((r["probed_ssids"], r["last_probed_ssid"]), (["A", "B"], "A"))
+        self.store.upsert_devices([device(RD, 201)])
+        self.assertEqual(self.row()["probed_ssids"], ["A", "B"])
+        self.store.upsert_devices([device(RD, 202, probed=["C", "A", "B"])])
+        r = self.row()
+        self.assertEqual((r["probed_ssids"], r["last_probed_ssid"]), (["C", "A", "B"], "C"))
+
+    def test_search_finds_probed_ssid(self):
+        self.store.upsert_devices([device(RD, 100, probed=["Home", "CoffeeShop"]),
+                                   device(ABSENT, 100, probed=["Elsewhere"])])
+        q = parse_query("coffeeshop")
+        self.assertEqual([d["mac"] for d in self.store.list_devices(q=q)], [RD])
+        hits = lambda: {(r["kind"], r["ref"]) for r in self.store.search("coffeeshop")["results"]}
+        self.assertEqual(hits(), {("device", RD)})            # FTS
+        self.store._reindex_all()
+        self.assertEqual(hits(), {("device", RD)})            # rebuilt index
+        # A fresh row with no probes keeps the stored ones in the index too.
+        self.store.upsert_devices([device(RD, 200)])
+        self.assertEqual(hits(), {("device", RD)})
+        self.store._fts = False
+        self.assertEqual(hits(), {("device", RD)})            # LIKE fallback
+        # JSON punctuation is not searchable text.
+        self.assertEqual(self.store.list_devices(q=parse_query('","')), [])
+
+    def test_restart_keeps_association_and_probes(self):
+        self.store.upsert_aps([ap(RA, 100, ssid="ExampleNet")])
+        self.store.upsert_devices([device(RD, 100, assoc_bssid=RA, assoc_seen=100,
+                                          probed=["Cafe"])])
+        path = self.tmp.file("spectre.db")
+        self.store.close()
+        self.store = Store(path)
+        # The first fresh in-memory row after a restart knows nothing yet.
+        self.store.upsert_devices([device(RD, 150)])
+        r = self.row(now=150)
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"], r["assoc_ssid"],
+                          r["last_probed_ssid"], r["probed_ssids"]),
+                         (RA, 100, "ExampleNet", "Cafe", ["Cafe"]))
+
+    def test_bad_probed_json_reads_empty(self):
+        self.store.upsert_devices([device(RD, 100)])
+        for raw in ("not json", '{"a": 1}', "[1, null]"):
+            with self.store._lock:
+                self.store._db.execute("UPDATE devices SET probed_ssids=?", (raw,))
+                self.store._db.commit()
+            self.assertEqual(self.row()["probed_ssids"], [], raw)
+            self.assertEqual(self.store.list_devices(q=parse_query("json")), [])
+        self.store._reindex_all()
+
+    def test_migrate_adds_association_columns(self):
+        import sqlite3
+        path = self.tmp.file("old2.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE devices (mac TEXT PRIMARY KEY, first_seen REAL,"
+                   " last_seen REAL, bands TEXT, last_rssi INTEGER, min_rssi INTEGER,"
+                   " max_rssi INTEGER, frames INTEGER DEFAULT 0,"
+                   " is_random INTEGER DEFAULT 0, last_ssid TEXT)")
+        db.execute("INSERT INTO devices(mac,last_seen,last_ssid) VALUES(?,?,?)",
+                   (RD, 100, "Old"))
+        db.commit()
+        db.close()
+        old = Store(path)
+        try:
+            [r] = old.list_devices(role="all", now=100)
+            self.assertEqual((r["assoc_bssid"], r["last_probed_ssid"], r["probed_ssids"]),
+                             (None, None, []))
+            old.upsert_devices([device(RD, 200, assoc_bssid=RA, assoc_seen=200,
+                                       probed=["New"])])
+            [r] = old.list_devices(role="all", now=200)
+            self.assertEqual((r["assoc_bssid"], r["probed_ssids"]), (RA, ["New"]))
+        finally:
+            old.close()
+
+
 class TestThreatsAndSummaries(StoreCase):
 
     def test_threat_roundtrip_with_rank_and_detail(self):
@@ -332,7 +462,7 @@ class TestInventoryQuery(StoreCase):
         super().setUp()
         self.store.upsert_devices([
             device(D1, 300, bands="2.4GHz", last_rssi=-40),
-            device(D2, 200, bands="2.4GHz,5GHz", last_rssi=-80, last_ssid="CoffeeShop"),
+            device(D2, 200, bands="2.4GHz,5GHz", last_rssi=-80, probed=["CoffeeShop"]),
             device(D3, 100, bands="5GHz", last_rssi=None),
             # An AP's own frames also give it a device row; it is hidden from the
             # default (clients) list, so these filter tests ask for every role.
@@ -519,7 +649,7 @@ class TestSearch(StoreCase):
 
     def setUp(self):
         super().setUp()
-        self.store.upsert_devices([device("2A:2F:D0:11:22:33", 100, last_ssid="CoffeeShop",
+        self.store.upsert_devices([device("2A:2F:D0:11:22:33", 100, probed=["CoffeeShop"],
                                           is_random=1)])
         self.store.upsert_aps([ap("00:00:5E:00:53:01", 100, ssid="ExampleNet")])
         self.store.insert_threat(Threat(ts=1, rule="deauth_flood", severity="high",
