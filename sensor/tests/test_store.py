@@ -363,13 +363,19 @@ class TestAssociationStore(StoreCase):
 
     def test_bad_probed_json_reads_empty(self):
         self.store.upsert_devices([device(RD, 100)])
-        for raw in ("not json", '{"a": 1}', "[1, null]"):
+        hits = lambda t: {(r["kind"], r["ref"]) for r in self.store.search(t)["results"]}
+        # Each value holds the word "json" somewhere a lax reader would find it:
+        # in the raw text, or as the string value of a JSON object.
+        for raw in ("not json", '{"a": "json"}', "[1, null]"):
             with self.store._lock:
                 self.store._db.execute("UPDATE devices SET probed_ssids=?", (raw,))
                 self.store._db.commit()
             self.assertEqual(self.row()["probed_ssids"], [], raw)
-            self.assertEqual(self.store.list_devices(q=parse_query("json")), [])
-        self.store._reindex_all()
+            self.assertEqual(self.store.list_devices(q=parse_query("json")), [], raw)
+            # A rebuilt index skips the bad value but still holds the row.
+            self.store._reindex_all()
+            self.assertEqual(hits("json"), set(), raw)
+            self.assertEqual(hits(RD), {("device", RD)}, raw)
 
     def test_migrate_adds_association_columns(self):
         import sqlite3
