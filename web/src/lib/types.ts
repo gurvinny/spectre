@@ -62,6 +62,8 @@ export interface Overview {
   devices: number;
   access_points: number;
   known_aps: number;
+  /** APs heard only through client data (#207); included in access_points. */
+  inferred_aps: number;
   threats_last_hour: number;
   sensors: Sensor[];
   band_breakdown: Record<string, number>;
@@ -107,6 +109,8 @@ export interface AccessPoint {
   last_rssi: number | null;
   beacons: number;
   is_known: number;
+  /** "data": inferred from client data frames, no beacon heard yet (#207). */
+  observed_via: "beacon" | "data";
 }
 
 export interface KnownNetwork {

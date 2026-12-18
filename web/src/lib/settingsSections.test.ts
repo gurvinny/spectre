@@ -31,7 +31,7 @@ test("only sections with a changed key are dirty", () => {
 test("every sensor setting belongs to exactly one section", () => {
   const all = SECTIONS.flatMap((s) => s.keys);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 25);
+  assert.equal(all.length, 27);
   assert.equal(new Set(SECTIONS.map((s) => s.id)).size, SECTIONS.length);
 });
 
@@ -43,6 +43,12 @@ test("Retention edits the AP client evidence threshold (#205)", () => {
 test("Retention edits the association expiry (#206)", () => {
   const retention = SECTIONS.find((s) => s.id === "retention");
   assert.ok(retention?.keys.includes("assoc_expiry_seconds"));
+});
+
+test("Retention edits the inferred AP minimum and window (#207)", () => {
+  const retention = SECTIONS.find((s) => s.id === "retention");
+  assert.ok(retention?.keys.includes("inferred_ap_min_frames"));
+  assert.ok(retention?.keys.includes("inferred_ap_window_seconds"));
 });
 
 test("the menu reaches every section once, About at the foot", () => {

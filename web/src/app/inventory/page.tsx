@@ -281,7 +281,7 @@ function APTable({
                 <li key={a.bssid} className="group px-4 py-3 flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-text break-words">
-                      {a.ssid || <span className="text-ink-mute">‹hidden›</span>}
+                      <ApSsid a={a} />
                     </p>
                     <p className="font-mono text-xs text-ink-dim">{a.bssid}</p>
                     <p className="font-mono text-xs text-ink-mute flex flex-wrap gap-x-2">
@@ -291,7 +291,9 @@ function APTable({
                       <span>{timeAgo(a.last_seen)}</span>
                     </p>
                   </div>
-                  <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} always />
+                  {a.observed_via !== "data" && (
+                    <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} always />
+                  )}
                 </li>
               );
             })}
@@ -308,7 +310,7 @@ function APTable({
                 const trusted = isTrusted(a);
                 return (
                   <tr key={a.bssid} className="group">
-                    <td className="text-ink">{a.ssid || <span className="text-ink-mute">‹hidden›</span>}</td>
+                    <td className="text-ink"><ApSsid a={a} /></td>
                     <td className="text-ink-dim">{a.bssid}</td>
                     <td style={{ color: bandColor(a.band) }}>{a.band.replace("GHz", "G")}</td>
                     <td className="text-ink-mute">{a.channels || "—"}</td>
@@ -316,7 +318,10 @@ function APTable({
                     <td className="tabular-nums">{a.beacons.toLocaleString()}</td>
                     <td className="text-ink-mute">{timeAgo(a.last_seen)}</td>
                     <td>
-                      <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} />
+                      {/* No Trust until a beacon confirms an inferred AP (#207). */}
+                      {a.observed_via !== "data" && (
+                        <TrustControl a={a} trusted={trusted} onToggle={() => toggleTrust(a)} />
+                      )}
                     </td>
                   </tr>
                 );
@@ -328,6 +333,12 @@ function APTable({
       </Panel>
     </>
   );
+}
+
+/** The SSID cell: an AP heard only through client data has no SSID to show (#207). */
+function ApSsid({ a }: { a: AccessPoint }) {
+  if (a.observed_via === "data") return <span className="text-ink-mute">Inferred, no beacon heard</span>;
+  return <>{a.ssid || <span className="text-ink-mute">‹hidden›</span>}</>;
 }
 
 /** Allowlist toggle: shown on row hover/focus (always on touch and in phone cards); trusted rows keep a shield. */

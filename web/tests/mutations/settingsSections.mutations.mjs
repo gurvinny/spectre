@@ -2,7 +2,7 @@
 export const TARGET = "src/lib/settingsSections.ts";
 export const TESTS = "src/lib/settingsSections.test.ts";
 export const MUTATIONS = [
-  ["assoc-expiry-not-editable", '"client_evidence_min_frames", "assoc_expiry_seconds"],', '"client_evidence_min_frames"],',
+  ["assoc-expiry-not-editable", '"client_evidence_min_frames", "assoc_expiry_seconds",', '"client_evidence_min_frames",',
    "every sensor setting belongs to exactly one section"],
   ["hash-kept", '  const id = (hash ?? "").replace(/^#/, "").trim().toLowerCase();', '  const id = (hash ?? "").trim().toLowerCase();',
    "a hash selects its section, case and whitespace ignored"],
@@ -22,4 +22,6 @@ export const MUTATIONS = [
   ["menu-dupes-section", '{ title: "Console", ids: ["appearance", "access"] },', '{ title: "Console", ids: ["appearance", "access", "alerts"] },', "the menu reaches every section once, About at the foot"],
   ["menu-lists-about", '{ title: "Console", ids: ["appearance", "access"] },', '{ title: "Console", ids: ["appearance", "access", "about"] },', "the menu reaches every section once, About at the foot"],
   ["menu-label-typo", 'labels: { detection: "Thresholds" },', 'labels: { detections: "Thresholds" },', "the menu reaches every section once, About at the foot"],
+  ["inferred-not-editable", '      "inferred_ap_min_frames", "inferred_ap_window_seconds"],', '      ],',
+   "every sensor setting belongs to exactly one section"],
 ];

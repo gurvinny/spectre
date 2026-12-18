@@ -15,7 +15,7 @@ import {
 const parse = (qs: string) => parseInventoryParams(new URLSearchParams(qs));
 const FULL: InvState = {
   tab: "devices", scope: "all", q: "aa:bb:cc:dd:ee:ff, 11-22-33-44-55-66", sort: "rssi_asc",
-  band: "5", trusted: true, muted: true, role: "ap",
+  band: "5", trusted: true, muted: true, role: "ap", hideInferred: true,
 };
 
 test("round-trips every field", () => {
@@ -28,7 +28,7 @@ test("defaults are omitted", () => {
   assert.equal(toInventoryParams(DEFAULT_INV), "");
   assert.deepEqual(DEFAULT_INV, {
     tab: "aps", scope: "active", q: "", sort: "recent", band: "all", trusted: false, muted: false,
-    role: "clients",
+    role: "clients", hideInferred: false,
   });
   assert.equal(toInventoryParams({ ...DEFAULT_INV, band: "5" }), "?band=5");
   assert.equal(toInventoryParams({ ...DEFAULT_INV, trusted: true, sort: "rssi_desc" }),
@@ -37,7 +37,7 @@ test("defaults are omitted", () => {
 
 test("key order is fixed", () => {
   assert.equal(toInventoryParams(FULL),
-    "?tab=devices&scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1&muted=1&role=ap");
+    "?tab=devices&scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1&muted=1&role=ap&inferred=hide");
 });
 
 test("unknown params fall back to defaults", () => {
@@ -55,7 +55,7 @@ test("apiPath carries only its own flag", () => {
   assert.equal(apiPath("aps", DEFAULT_INV), "/api/access-points?scope=active");
   assert.equal(apiPath("devices", DEFAULT_INV), "/api/devices?scope=active");
   assert.equal(apiPath("aps", FULL),
-    "/api/access-points?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1");
+    "/api/access-points?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1&inferred=hide");
   assert.equal(apiPath("devices", FULL),
     "/api/devices?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&muted=1&role=ap");
   assert.equal(apiPath("devices", { ...DEFAULT_INV, sort: "beacons" }), "/api/devices?scope=active");
@@ -78,6 +78,26 @@ test("role round-trips", () => {
   assert.match(toInventoryParams({ ...DEFAULT_INV, tab: "devices", role: "ap" }), /[?&]role=ap(&|$)/);
   assert.equal(toInventoryParams({ ...DEFAULT_INV, tab: "devices", role: "clients" }), "?tab=devices");
   assert.equal(parse("tab=devices").role, "clients");
+});
+
+test("hide inferred round-trips", () => {
+  assert.equal(parse("tab=aps&inferred=hide").hideInferred, true);
+  assert.equal(parse("tab=aps").hideInferred, false);
+  assert.equal(parse("tab=aps&inferred=show").hideInferred, false);
+  assert.equal(parse("tab=aps&inferred=1").hideInferred, false);
+  const s: InvState = { ...DEFAULT_INV, hideInferred: true };
+  assert.equal(toInventoryParams(s), "?inferred=hide");
+  assert.deepEqual(parse(toInventoryParams(s).slice(1)), s);
+  assert.equal(toInventoryParams({ ...DEFAULT_INV, hideInferred: false }), "");
+});
+
+test("hide inferred only on access points", () => {
+  const s: InvState = { ...DEFAULT_INV, hideInferred: true };
+  assert.equal(apiPath("aps", s), "/api/access-points?scope=active&inferred=hide");
+  assert.doesNotMatch(apiPath("devices", s), /inferred/);
+  assert.doesNotMatch(apiPath("aps", DEFAULT_INV), /inferred/);
+  assert.equal(activeFilterCount({ ...s, tab: "aps" }), 1);
+  assert.equal(activeFilterCount({ ...s, tab: "devices" }), 0);
 });
 
 test("unknown role falls back", () => {

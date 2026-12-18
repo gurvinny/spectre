@@ -23,11 +23,13 @@ export interface InvState {
   trusted: boolean;
   muted: boolean;
   role: Role;
+  /** APs tab: leave out APs heard only through client data (URL `inferred=hide`). */
+  hideInferred: boolean;
 }
 
 export const DEFAULT_INV: InvState = {
   tab: "aps", scope: "active", q: "", sort: "recent", band: "all", trusted: false, muted: false,
-  role: "clients",
+  role: "clients", hideInferred: false,
 };
 
 const TABS: readonly Tab[] = ["aps", "devices"];
@@ -56,6 +58,7 @@ export function parseInventoryParams(p: URLSearchParams): InvState {
     trusted: p.get("trusted") === "1",
     muted: p.get("muted") === "1",
     role: pick(p.get("role"), ROLES, DEFAULT_INV.role),
+    hideInferred: p.get("inferred") === "hide",
   };
 }
 
@@ -70,6 +73,7 @@ export function toInventoryParams(s: InvState): string {
   if (s.trusted) p.set("trusted", "1");
   if (s.muted) p.set("muted", "1");
   if (s.role !== DEFAULT_INV.role) p.set("role", s.role);
+  if (s.hideInferred) p.set("inferred", "hide");
   const qs = p.toString();
   return qs ? `?${qs}` : "";
 }
@@ -83,6 +87,7 @@ export function apiPath(kind: Tab, s: InvState): string {
   if (kind === "aps" && s.trusted) p.set("trusted", "1");
   if (kind === "devices" && s.muted) p.set("muted", "1");
   if (kind === "devices" && s.role !== DEFAULT_INV.role) p.set("role", s.role);
+  if (kind === "aps" && s.hideInferred) p.set("inferred", "hide");
   return `${kind === "aps" ? "/api/access-points" : "/api/devices"}?${p.toString()}`;
 }
 
@@ -90,8 +95,9 @@ export function apiPath(kind: Tab, s: InvState): string {
 export function activeFilterCount(s: InvState): number {
   const flag = s.tab === "aps" ? s.trusted : s.muted;
   const role = s.tab === "devices" && s.role !== DEFAULT_INV.role;
+  const inferred = s.tab === "aps" && s.hideInferred;
   return (sortFor(s.tab, s.sort) !== "recent" ? 1 : 0) + (s.band !== "all" ? 1 : 0) + (flag ? 1 : 0) +
-    (role ? 1 : 0);
+    (role ? 1 : 0) + (inferred ? 1 : 0);
 }
 
 /** "aabbcc" -> "AA:BB:CC" (works for partial MACs too). */

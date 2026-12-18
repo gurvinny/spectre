@@ -10,7 +10,7 @@ const t = (ts: number, over: Partial<Threat> = {}): Threat => ({
 });
 const ap = (bssid: string, first_seen: number): AccessPoint => ({
   bssid, ssid: `net-${bssid}`, band: "5GHz", channels: "36", first_seen, last_seen: first_seen,
-  last_rssi: -60, beacons: 10, is_known: 0,
+  last_rssi: -60, beacons: 10, is_known: 0, observed_via: "beacon",
 });
 const dev = (mac: string, first_seen: number, is_random = 0): Device => ({
   mac, first_seen, last_seen: first_seen, bands: "2.4GHz", last_rssi: -70, min_rssi: -80, max_rssi: -60,

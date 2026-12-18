@@ -20,7 +20,7 @@ function baseInputs() {
       last_seen: NOW,
       last_rssi: -40,
       beacons: 100,
-      is_known: 1,
+      is_known: 1, observed_via: "beacon",
     },
   ];
   const devices: Device[] = [

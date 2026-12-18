@@ -21,7 +21,8 @@ export const SECTIONS: readonly SettingsSection[] = [
   {
     id: "retention", label: "Retention", group: "Sensor tuning",
     keys: ["raw_retention_hours", "disk_guard_percent", "device_active_seconds", "device_retention_hours",
-      "ap_active_seconds", "ap_retention_hours", "client_evidence_min_frames", "assoc_expiry_seconds"],
+      "ap_active_seconds", "ap_retention_hours", "client_evidence_min_frames", "assoc_expiry_seconds",
+      "inferred_ap_min_frames", "inferred_ap_window_seconds"],
   },
   {
     id: "wazuh", label: "Wazuh forwarding", group: "Sensor tuning",

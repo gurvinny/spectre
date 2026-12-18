@@ -10,7 +10,7 @@ import type { Box } from "@/lib/radar";
 const deg = (rad: number) => Math.round((rad * 180) / Math.PI);
 
 const ap = (bssid: string, channels: string, rssi: number | null, band = "2.4GHz", ssid: string | null = "Net"): AccessPoint => ({
-  bssid, ssid, band, channels, first_seen: 0, last_seen: 0, last_rssi: rssi, beacons: 1, is_known: 0,
+  bssid, ssid, band, channels, first_seen: 0, last_seen: 0, last_rssi: rssi, beacons: 1, is_known: 0, observed_via: "beacon",
 });
 const dev = (mac: string, rssi: number, bands = "2.4GHz"): Device => ({
   mac, first_seen: 0, last_seen: 0, bands, last_rssi: rssi, min_rssi: rssi, max_rssi: rssi,

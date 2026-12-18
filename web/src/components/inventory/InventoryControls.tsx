@@ -65,7 +65,10 @@ export function InventoryControls({
   const flagLabel = tab === "aps" ? "Trusted only" : "Muted only";
   const active = activeFilterCount(state);
   const reset = () =>
-    set({ sort: "recent", band: "all", [flagKey]: false, ...(tab === "devices" ? { role: DEFAULT_INV.role } : {}) });
+    set({
+      sort: "recent", band: "all", [flagKey]: false,
+      ...(tab === "devices" ? { role: DEFAULT_INV.role } : { hideInferred: false }),
+    });
 
   return (
     <div className="flex flex-col gap-2">
@@ -94,6 +97,9 @@ export function InventoryControls({
             <RemovableChip label={`${state.band} GHz`} onRemove={() => set({ band: "all" })} />
           )}
           {flagOn && <RemovableChip label={tab === "aps" ? "Trusted" : "Muted"} onRemove={() => set({ [flagKey]: false })} />}
+          {tab === "aps" && state.hideInferred && (
+            <RemovableChip label="Hide inferred" onRemove={() => set({ hideInferred: false })} />
+          )}
         </div>
       )}
     </div>
@@ -294,6 +300,17 @@ function SortFilterButton({
         <input type="checkbox" checked={flagOn} onChange={(e) => onFlag(e.target.checked)} className="accent-[var(--color-primary)]" />
         {flagLabel}
       </label>
+      {tab === "aps" && (
+        <label className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
+          <input
+            type="checkbox"
+            checked={state.hideInferred}
+            onChange={(e) => set({ hideInferred: e.target.checked })}
+            className="accent-[var(--color-primary)]"
+          />
+          Hide inferred
+        </label>
+      )}
       <div className="flex items-center justify-between pt-1 border-t border-line">
         <button type="button" onClick={reset} className="text-ui text-muted hover:text-text min-h-11 sm:min-h-9 px-3 -ml-3">
           Reset

@@ -341,11 +341,13 @@ test.describe("device roles (#205)", () => {
 
   test("APs only shows access points", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const bssids = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
     await page.goto("/inventory?tab=devices&scope=all&role=ap");
     await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
     const macs = (await column(page, 0)).map(macOf);
     expect(macs.length).toBeGreaterThan(0);
+    // Read the AP set after the page: an inferred AP (#207) can appear mid-test,
+    // and APs are only ever added while it runs.
+    const bssids = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
     expect(macs.filter((m) => !bssids.has(m))).toEqual([]);
   });
 
@@ -370,7 +372,8 @@ test.describe("device roles layout (#205)", () => {
     const row = page.getByText("AP client evidence", { exact: true });
     await expect(row).toBeVisible();
     const units = page.locator("span.font-mono.text-xs.text-muted");
-    await expect(units.filter({ hasText: /^frames$/ })).toHaveCount(1);
+    // AP client evidence (#205) and Inferred AP minimum (#207).
+    await expect(units.filter({ hasText: /^frames$/ })).toHaveCount(2);
     const clipped = await units.evaluateAll((spans) => spans
       .filter((s) => {
         const box = s.parentElement!.getBoundingClientRect();
@@ -476,5 +479,56 @@ test.describe("device association (#206)", () => {
     await expect(head).toContainText("Connected to");
     await expect(head).toContainText("Probing for");
     await expect(head).not.toContainText("Last SSID");
+  });
+});
+
+test.describe("inferred APs (#207)", () => {
+  // The CI sim's AP heard only through its clients' data (sensor/spectre/sim/generate.py).
+  const UNHEARD = "00:00:5E:00:53:0F";
+  const BEACONED = "00:00:5E:00:53:01";
+  const inferredSeen = (page: Page) => async () =>
+    (await apiRows(page, "/api/access-points?scope=all")).some((a) => a.bssid === UNHEARD && a.observed_via === "data");
+
+  test("inferred AP shows its marker and no Trust", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(inferredSeen(page), { timeout: 90_000 }).toBe(true);
+    await page.goto(`/inventory?scope=all&q=${encodeURIComponent(`${UNHEARD} ${BEACONED}`)}`);
+    const rows = page.locator("table.data-table:visible tbody tr");
+    const inferred = rows.filter({ hasText: UNHEARD });
+    const beaconed = rows.filter({ hasText: BEACONED });
+    await expect(inferred.locator("td").first()).toHaveText("Inferred, no beacon heard");
+    // The same locator finds Trust on a beaconed row, so its absence below means something.
+    await beaconed.hover();
+    await expect(beaconed.getByRole("button", { name: /evil-twin allowlist/ })).toHaveCount(1);
+    await inferred.hover();
+    await expect(inferred.getByRole("button", { name: /evil-twin allowlist/ })).toHaveCount(0);
+    // Phone cards: Trust is always shown there, except on the inferred AP.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const cards = page.getByRole("list", { name: "Access points" }).getByRole("listitem");
+    const card = cards.filter({ hasText: UNHEARD });
+    await expect(card).toContainText("Inferred, no beacon heard");
+    await expect(card.getByRole("button", { name: /evil-twin allowlist/ })).toHaveCount(0);
+    await expect(cards.filter({ hasText: BEACONED }).getByRole("button", { name: /evil-twin allowlist/ })).toHaveCount(1);
+  });
+
+  test("Hide inferred removes it", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(inferredSeen(page), { timeout: 90_000 }).toBe(true);
+    await page.goto("/inventory?scope=all");
+    await expect.poll(async () => (await column(page, 1)).includes(UNHEARD)).toBe(true);
+    const panel = await openPanel(page);
+    await panel.getByRole("checkbox", { name: "Hide inferred" }).check();
+    await expect(page).toHaveURL(/[?&]inferred=hide(&|$)/);
+    await expect.poll(async () => (await column(page, 1)).includes(UNHEARD)).toBe(false);
+    expect((await column(page, 1)).length).toBeGreaterThan(0);
+    await page.reload();
+    await expect(page).toHaveURL(/[?&]inferred=hide(&|$)/);
+    await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+    expect(await column(page, 1)).not.toContain(UNHEARD);
+    await expect(page.getByRole("button", { name: "Sort and filter, 1 active" })).toBeVisible();
+    const again = await openPanel(page);
+    await expect(again.getByRole("checkbox", { name: "Hide inferred" })).toBeChecked();
   });
 });

@@ -80,7 +80,7 @@ test("peak signal per channel is the strongest frame or AP reading", () => {
     ts: 0, sensor: "s", band: "2.4GHz", type: "BEACON", ch, rssi, src: null, dst: null, bssid: null, ssid: null,
   });
   const a = (channels: string, rssi: number | null): AccessPoint => ({
-    bssid: "x", ssid: null, band: "5GHz", channels, first_seen: 0, last_seen: 0, last_rssi: rssi, beacons: 0, is_known: 0,
+    bssid: "x", ssid: null, band: "5GHz", channels, first_seen: 0, last_seen: 0, last_rssi: rssi, beacons: 0, is_known: 0, observed_via: "beacon",
   });
   const m = peakByChannel([f(6, -70), f(6, -50), f(1, -80), f(null, -10), f(11, null), f(0, -20)],
     [a("36,40", -60), a("6", -45), a("", -10), a("1", null)]);
