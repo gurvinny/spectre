@@ -102,6 +102,12 @@ class TestV1Mode(unittest.TestCase):
                 fa = frames(a.background())
                 fb = [{k: v for k, v in f.items() if k in V1_KEYS}
                       for f in frames(b.background())]
+                if any(generate.UNHEARD_AP in (f["src"], f["dst"]) for f in fb):
+                    # The unheard AP's call: v1 always sends the client's side
+                    # (no DS bits to say who sent it), v2 also the AP's reply.
+                    self.assertEqual([(f["src"], f["dst"]) for f in fa],
+                                     [(generate.UNHEARD_CLIENT, generate.UNHEARD_AP)], step)
+                    continue
                 self.assertEqual(fa, fb, (band, step))
             for name in SCENARIOS:
                 fa = frames(a.scenario(name))
@@ -267,7 +273,8 @@ class TestUnheardAp(unittest.TestCase):
         for f in data:
             self.assertEqual(f["bssid"], generate.UNHEARD_AP)
             tods = f["dst"] == generate.UNHEARD_AP
-            self.assertIn(f["src"] if tods else f["dst"], generate._CLIENTS, f)
+            # One client, so no other sim client's "Connected to" flips to it.
+            self.assertEqual(f["src"] if tods else f["dst"], generate.UNHEARD_CLIENT, f)
             self.assertEqual(f["fl"] & 0x03, 0x01 if tods else 0x02, f)
         self.assertTrue(any(f["dst"] == generate.UNHEARD_AP for f in data))
         self.assertTrue(any(f["src"] == generate.UNHEARD_AP for f in data))
@@ -277,6 +284,37 @@ class TestUnheardAp(unittest.TestCase):
         self.assertEqual(generate.UNHEARD_AP, "00:00:5E:00:53:0F")
         for band in ("2.4GHz", "5GHz"):
             self.check_band(band)
+
+    def test_unheard_client_is_its_own_station(self):
+        self.assertNotIn(generate.UNHEARD_CLIENT, generate._CLIENTS)
+
+    def test_v1_never_makes_the_unheard_ap_a_client(self):
+        # v1 lines carry no DS bits, so a frame sent by the AP reads as a station's.
+        s, clock = sim("2.4GHz", fw="v1")
+        lines = []
+        for _ in range(4000):
+            lines += s.background()
+            clock.advance(1 / 45)
+        mine = [f for f in frames(lines) if generate.UNHEARD_AP in (f.get("dst"), f.get("bssid"))]
+        self.assertGreaterEqual(len(mine), 5)
+        self.assertEqual([f for f in mine if f["src"] == generate.UNHEARD_AP], [])
+        self.assertTrue(all(f["src"] == generate.UNHEARD_CLIENT for f in mine))
+        tmp = TempDir()
+        store = Store(tmp.file("s.db"))
+        try:
+            pipe = Pipeline(store, Config(store))
+            parser = Parser("sim-2.4GHz")
+            t = 1000.0
+            for ln in lines:
+                ev = parser.parse_line(ln)
+                if ev is not None:
+                    t += 1 / 45
+                    pipe.ingest(dataclasses.replace(ev, received_at=t))
+            self.assertNotIn(generate.UNHEARD_AP, pipe._devices)
+            self.assertIn(generate.UNHEARD_CLIENT, pipe._devices)
+        finally:
+            store.close()
+            tmp.cleanup()
 
     def test_unheard_ap_becomes_inferred_in_pipeline(self):
         lines = self.check_band("2.4GHz")

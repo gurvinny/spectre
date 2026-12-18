@@ -272,5 +272,12 @@ MUTATIONS = [
     ("sim-link-keys-always", '            if self.link:\n                tel.update({"link"', '            if True:\n                tel.update({"link"',
      "test_2_0_telemetry_has_no_link_keys"),
     ("sim-any-link", 'link not in LINKS)', 'link is None)', "test_an_unknown_link_or_v1_with_a_link_is_refused"),
+    # #207 unheard AP (minors round)
+    ("unheard-random-client", "client = UNHEARD_CLIENT", "client = self._urng.choice(_CLIENTS)",
+     "test_unheard_ap_only_in_data"),
+    ("unheard-client-in-pool", 'UNHEARD_CLIENT = "00:00:5E:00:53:14"', 'UNHEARD_CLIENT = "00:00:5E:00:53:10"',
+     "test_unheard_client_is_its_own_station"),
+    ("v1-sends-the-ap-reply", 'if self._urng.random() < 0.75 or self.fw == "v1":', "if self._urng.random() < 0.75:",
+     "test_v1_never_makes_the_unheard_ap_a_client"),
 ]
 SURVIVORS = {}
