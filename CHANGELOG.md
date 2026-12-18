@@ -21,6 +21,10 @@ release names the firmware it ships.
 - Inventory Devices gets a Show filter (Clients, Clients only, APs only, AP + client, All) and an AP+C
   badge on a device that also beacons as an access point. Settings > Retention adds "AP client
   evidence" (#205).
+- Inventory: Connected to and Probing for replace Last SSID. "Connected to" shows the AP's SSID and
+  BSSID and links to its row on the Access points tab; "Probing for" shows the newest probed SSID and
+  "+N", with the full list on hover and focus. Phone cards show the same two lines. Settings >
+  Retention adds "Association expiry" (#206).
 
 ### Sensor
 - `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied in SQL
@@ -33,6 +37,12 @@ release names the firmware it ships.
   frames. Probe requests, AUTH and ASSOC never count. `/api/devices?role=clients|client|ap|both|all`
   (default `clients`); the `devices` count in the overview and the Wazuh summary follows the same
   rule (#205).
+- Association from data frames: a device's `assoc_bssid` comes from ToDS (sender) or FromDS
+  (receiver, which gets a device row if it has not transmitted yet) data frames only, expires after
+  `assoc_expiry_seconds` (default 300) without data, and is never cleared by deauth, disassoc, auth or
+  assoc frames. `/api/devices` rows carry `assoc_bssid`, `assoc_seen` and `assoc_ssid` (the AP's SSID,
+  read at request time). Probed SSIDs are kept separately (`last_probed_ssid`, `probed_ssids`, newest
+  first, at most 8) and device search covers them. `last_ssid` is no longer returned (#206).
 - The session cookie is marked `Secure` when the console is reached over HTTPS, directly or through a
   trusted proxy's `X-Forwarded-Proto`. `SPECTRE_SECURE_COOKIE=true|false` forces it either way; plain
   HTTP setups keep working unchanged (#198).
