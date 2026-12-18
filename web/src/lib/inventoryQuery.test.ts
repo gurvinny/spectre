@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InventoryCoverage, SearchResult } from "@/lib/types";
 import {
-  DEFAULT_INV, activeFilterCount, apiPath, coverageText, formatMac, nextPending, openAllTarget,
+  DEFAULT_INV, FILTER_TRIGGER_TEXT, activeFilterCount, apiPath, filterTriggerLabel, coverageText, formatMac, nextPending, openAllTarget,
   otherTabText, parseInventoryParams, pasteAsLine, toInventoryParams,
   type InvState,
 } from "@/lib/inventoryQuery";
@@ -61,6 +61,14 @@ test("apiPath carries only its own flag", () => {
   assert.equal(apiPath("devices", { ...DEFAULT_INV, sort: "beacons" }), "/api/devices?scope=active");
   assert.equal(apiPath("aps", { ...DEFAULT_INV, sort: "beacons" }), "/api/access-points?scope=active&sort=beacons");
   assert.equal(apiPath("aps", { ...DEFAULT_INV, q: "   " }), "/api/access-points?scope=active");
+});
+
+test("the filter button's name starts with its visible text, then the badge", () => {
+  // WCAG 2.5.3: the visible "Sort & filter" and badge number, in that order.
+  assert.equal(FILTER_TRIGGER_TEXT, "Sort & filter");
+  assert.equal(filterTriggerLabel(0), "Sort & filter");
+  assert.equal(filterTriggerLabel(3), "Sort & filter 3 active");
+  assert.ok(filterTriggerLabel(1).startsWith(`${FILTER_TRIGGER_TEXT} 1`));
 });
 
 test("activeFilterCount counts sort, band and this tab's flag", () => {

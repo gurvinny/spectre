@@ -60,4 +60,8 @@ export const MUTATIONS = [
    "hide inferred only on access points"],
   ["inferred-not-counted", 'const inferred = s.tab === "aps" && s.hideInferred;', "const inferred = false;",
    "hide inferred only on access points"],
+  ["trigger-name-not-visible-text", "`${FILTER_TRIGGER_TEXT} ${active} active`", "`Sort and filter, ${active} active`",
+   "the filter button's name starts with its visible text, then the badge"],
+  ["trigger-name-drops-count", "return active > 0 ? `${FILTER_TRIGGER_TEXT} ${active} active` : FILTER_TRIGGER_TEXT;", "return FILTER_TRIGGER_TEXT;",
+   "the filter button's name starts with its visible text, then the badge"],
 ];

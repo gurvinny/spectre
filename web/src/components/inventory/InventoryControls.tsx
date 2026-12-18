@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Segmented } from "@/components/ui";
 import {
-  DEFAULT_INV, ROLES, activeFilterCount, pasteAsLine, type Band, type InvState, type Role, type Sort, type Tab,
+  DEFAULT_INV, FILTER_TRIGGER_TEXT, ROLES, activeFilterCount, filterTriggerLabel, pasteAsLine, type Band, type InvState, type Role, type Sort, type Tab,
 } from "@/lib/inventoryQuery";
 
 const SORT_LABEL: Record<Sort, string> = {
@@ -296,21 +296,24 @@ function SortFilterButton({
         <span className="text-xs font-medium text-muted">Band</span>
         <Segmented label="Band" value={state.band} options={BANDS} onChange={(band) => set({ band })} />
       </div>
-      <label className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
-        <input type="checkbox" checked={flagOn} onChange={(e) => onFlag(e.target.checked)} className="accent-[var(--color-primary)]" />
-        {flagLabel}
-      </label>
-      {tab === "aps" && (
+      {/* The checkboxes sit together, as the role options do. */}
+      <div className="flex flex-col">
         <label className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
-          <input
-            type="checkbox"
-            checked={state.hideInferred}
-            onChange={(e) => set({ hideInferred: e.target.checked })}
-            className="accent-[var(--color-primary)]"
-          />
-          Hide inferred
+          <input type="checkbox" checked={flagOn} onChange={(e) => onFlag(e.target.checked)} className="accent-[var(--color-primary)]" />
+          {flagLabel}
         </label>
-      )}
+        {tab === "aps" && (
+          <label className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.hideInferred}
+              onChange={(e) => set({ hideInferred: e.target.checked })}
+              className="accent-[var(--color-primary)]"
+            />
+            Hide inferred
+          </label>
+        )}
+      </div>
       <div className="flex items-center justify-between pt-1 border-t border-line">
         <button type="button" onClick={reset} className="text-ui text-muted hover:text-text min-h-11 sm:min-h-9 px-3 -ml-3">
           Reset
@@ -329,12 +332,13 @@ function SortFilterButton({
         type="button"
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={active > 0 ? `Sort and filter, ${active} active` : "Sort and filter"}
+        aria-label={filterTriggerLabel(active)}
+        title={active > 0 ? `${active} active` : undefined}
         onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-9 sm:min-w-0 px-3 rounded-[var(--spectre-control-radius)] border border-line text-ui font-medium text-muted hover:text-text hover:bg-field whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
       >
         <SlidersHorizontal size={14} aria-hidden="true" />
-        <span className="max-sm:sr-only">Sort &amp; filter</span>
+        <span className="max-sm:sr-only">{FILTER_TRIGGER_TEXT}</span>
         {active > 0 && (
           <span aria-hidden="true" className="ml-0.5 min-w-5 h-5 px-1 rounded-full bg-primary text-[11px] leading-5 text-center text-white">
             {active}

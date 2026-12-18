@@ -54,7 +54,7 @@ const macOf = (cell: string) => cell.match(/^[0-9A-F]{2}(?::[0-9A-F]{2}){5}/)?.[
 const rssi = (cells: string[]) => cells.map((c) => parseInt(c, 10));
 
 async function openPanel(page: Page) {
-  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  await page.getByRole("button", { name: /^Sort & filter/ }).click();
   return page.getByRole("dialog", { name: "Sort and filter" });
 }
 
@@ -142,14 +142,14 @@ test("muted only on Devices", async ({ page }) => {
 test("chip remove and Reset return to defaults and clear the URL", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/inventory?sort=rssi_desc&band=5&trusted=1");
-  await expect(page.getByRole("button", { name: "Sort and filter, 3 active" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort & filter 3 active", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Remove 5 GHz" }).click();
   await expect(page).not.toHaveURL(/band=/);
-  await expect(page.getByRole("button", { name: "Sort and filter, 2 active" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort & filter 2 active", exact: true })).toBeVisible();
   const panel = await openPanel(page);
   await panel.getByRole("button", { name: "Reset" }).click();
   await expect(page).toHaveURL(/\/inventory$/);
-  await expect(page.getByRole("button", { name: "Sort and filter", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort & filter", exact: true })).toBeVisible();
 });
 
 test("pasting MACs one per line gives one row each and coverage", async ({ page }) => {
@@ -172,7 +172,7 @@ test("reload keeps tab, scope, q, sort and band", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: /Filter by MAC or SSID/ })).toHaveValue("00:00:5e");
   await expect(page.getByRole("button", { name: /^Devices/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Sort and filter, 2 active" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort & filter 2 active", exact: true })).toBeVisible();
 });
 
 test("a slow reply for an earlier search never replaces the latest one", async ({ page }) => {
@@ -200,7 +200,7 @@ test("a slow reply for an earlier search never replaces the latest one", async (
 test("phone sort sheet sits above the tab bar and Done returns focus", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventory");
-  const trigger = page.getByRole("button", { name: /^Sort and filter/ });
+  const trigger = page.getByRole("button", { name: /^Sort & filter/ });
   await trigger.click();
   const sheet = page.getByRole("dialog", { name: "Sort and filter" });
   const box = await sheet.boundingBox();
@@ -244,7 +244,7 @@ test("phone tap targets are at least 44 px", async ({ page }) => {
   const targets = [
     page.getByRole("button", { name: "Remove 5 GHz" }),
     page.getByRole("button", { name: "Remove Strongest signal" }),
-    page.getByRole("button", { name: /^Sort and filter/ }),
+    page.getByRole("button", { name: /^Sort & filter/ }),
     page.getByRole("button", { name: /are devices →/ }),
   ];
   for (const t of targets) {
@@ -252,7 +252,7 @@ test("phone tap targets are at least 44 px", async ({ page }) => {
     expect(box, String(t)).not.toBeNull();
     expect(Math.min(box!.width, box!.height), String(t)).toBeGreaterThanOrEqual(44);
   }
-  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  await page.getByRole("button", { name: /^Sort & filter/ }).click();
   const sheet = page.getByRole("dialog", { name: "Sort and filter" });
   for (const name of ["Reset", "Done"]) {
     const box = await sheet.getByRole("button", { name }).boundingBox();
@@ -310,7 +310,7 @@ test("a mute click holds while the muted list is still loading", async ({ page }
 test("phone sort sheet takes focus and keeps it inside", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/inventory?scope=all");
-  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  await page.getByRole("button", { name: /^Sort & filter/ }).click();
   const sheet = page.getByRole("dialog", { name: "Sort and filter" });
   const inside = () => sheet.evaluate((el) => el.contains(document.activeElement));
   await expect.poll(inside).toBe(true);
@@ -359,7 +359,7 @@ test.describe("device roles (#205)", () => {
     await expect(page).toHaveURL(/[?&]role=ap(&|$)/);
     await page.reload();
     await expect(page).toHaveURL(/[?&]role=ap(&|$)/);
-    await expect(page.getByRole("button", { name: "Sort and filter, 1 active" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sort & filter 1 active", exact: true })).toBeVisible();
     const again = await openPanel(page);
     await expect(again.getByRole("radio", { name: "APs only" })).toBeChecked();
   });
@@ -403,7 +403,7 @@ test.describe("device roles layout (#205)", () => {
   test("phone sort sheet fits a short screen and scrolls", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 560 });
     await page.goto("/inventory?tab=devices&scope=all");
-    await page.getByRole("button", { name: /^Sort and filter/ }).click();
+    await page.getByRole("button", { name: /^Sort & filter/ }).click();
     const sheet = page.getByRole("dialog", { name: "Sort and filter" });
     await expect(sheet).toBeVisible();
     const box = (await sheet.boundingBox())!;
@@ -512,6 +512,16 @@ test.describe("inferred APs (#207)", () => {
     await expect(cards.filter({ hasText: BEACONED }).getByRole("button", { name: /evil-twin allowlist/ })).toHaveCount(1);
   });
 
+  test("the two filter checkboxes sit together like the role options", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/inventory?scope=all");
+    const panel = await openPanel(page);
+    const row = (name: string) => panel.locator("label", { has: page.getByRole("checkbox", { name }) });
+    const trusted = (await row("Trusted only").boundingBox())!;
+    const hide = (await row("Hide inferred").boundingBox())!;
+    expect(Math.abs(hide.y - (trusted.y + trusted.height))).toBeLessThan(1);
+  });
+
   test("Hide inferred removes it", async ({ page }) => {
     test.setTimeout(150_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -527,7 +537,7 @@ test.describe("inferred APs (#207)", () => {
     await expect(page).toHaveURL(/[?&]inferred=hide(&|$)/);
     await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
     expect(await column(page, 1)).not.toContain(UNHEARD);
-    await expect(page.getByRole("button", { name: "Sort and filter, 1 active" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sort & filter 1 active", exact: true })).toBeVisible();
     const again = await openPanel(page);
     await expect(again.getByRole("checkbox", { name: "Hide inferred" })).toBeChecked();
   });

@@ -91,6 +91,15 @@ export function apiPath(kind: Tab, s: InvState): string {
   return `${kind === "aps" ? "/api/access-points" : "/api/devices"}?${p.toString()}`;
 }
 
+/** The filter button's visible text. */
+export const FILTER_TRIGGER_TEXT = "Sort & filter";
+
+/** The filter button's accessible name: its visible text, then the badge count
+ * and what it counts, so the name contains what is on screen (WCAG 2.5.3). */
+export function filterTriggerLabel(active: number): string {
+  return active > 0 ? `${FILTER_TRIGGER_TEXT} ${active} active` : FILTER_TRIGGER_TEXT;
+}
+
 /** Choices off their default on the current tab: the "Sort & filter" badge. */
 export function activeFilterCount(s: InvState): number {
   const flag = s.tab === "aps" ? s.trusted : s.muted;
