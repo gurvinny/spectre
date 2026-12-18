@@ -11,6 +11,8 @@ export type Tab = "aps" | "devices";
 export type Scope = "active" | "archived" | "all";
 export type Sort = "recent" | "rssi_desc" | "rssi_asc" | "beacons";
 export type Band = "all" | "2.4" | "5";
+/** Devices tab: which derived roles to list. "clients" (default) = client + AP+client. */
+export type Role = "clients" | "client" | "ap" | "both" | "all";
 
 export interface InvState {
   tab: Tab;
@@ -20,16 +22,19 @@ export interface InvState {
   band: Band;
   trusted: boolean;
   muted: boolean;
+  role: Role;
 }
 
 export const DEFAULT_INV: InvState = {
   tab: "aps", scope: "active", q: "", sort: "recent", band: "all", trusted: false, muted: false,
+  role: "clients",
 };
 
 const TABS: readonly Tab[] = ["aps", "devices"];
 const SCOPES: readonly Scope[] = ["active", "archived", "all"];
 const SORTS: readonly Sort[] = ["recent", "rssi_desc", "rssi_asc", "beacons"];
 const BANDS: readonly Band[] = ["all", "2.4", "5"];
+export const ROLES: readonly Role[] = ["clients", "client", "ap", "both", "all"];
 
 function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
@@ -50,6 +55,7 @@ export function parseInventoryParams(p: URLSearchParams): InvState {
     band: pick(p.get("band"), BANDS, DEFAULT_INV.band),
     trusted: p.get("trusted") === "1",
     muted: p.get("muted") === "1",
+    role: pick(p.get("role"), ROLES, DEFAULT_INV.role),
   };
 }
 
@@ -63,6 +69,7 @@ export function toInventoryParams(s: InvState): string {
   if (s.band !== DEFAULT_INV.band) p.set("band", s.band);
   if (s.trusted) p.set("trusted", "1");
   if (s.muted) p.set("muted", "1");
+  if (s.role !== DEFAULT_INV.role) p.set("role", s.role);
   const qs = p.toString();
   return qs ? `?${qs}` : "";
 }
@@ -75,13 +82,16 @@ export function apiPath(kind: Tab, s: InvState): string {
   if (s.band !== "all") p.set("band", s.band);
   if (kind === "aps" && s.trusted) p.set("trusted", "1");
   if (kind === "devices" && s.muted) p.set("muted", "1");
+  if (kind === "devices" && s.role !== DEFAULT_INV.role) p.set("role", s.role);
   return `${kind === "aps" ? "/api/access-points" : "/api/devices"}?${p.toString()}`;
 }
 
 /** Choices off their default on the current tab: the "Sort & filter" badge. */
 export function activeFilterCount(s: InvState): number {
   const flag = s.tab === "aps" ? s.trusted : s.muted;
-  return (sortFor(s.tab, s.sort) !== "recent" ? 1 : 0) + (s.band !== "all" ? 1 : 0) + (flag ? 1 : 0);
+  const role = s.tab === "devices" && s.role !== DEFAULT_INV.role;
+  return (sortFor(s.tab, s.sort) !== "recent" ? 1 : 0) + (s.band !== "all" ? 1 : 0) + (flag ? 1 : 0) +
+    (role ? 1 : 0);
 }
 
 /** "aabbcc" -> "AA:BB:CC" (works for partial MACs too). */

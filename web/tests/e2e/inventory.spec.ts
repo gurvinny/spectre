@@ -323,3 +323,41 @@ test("phone sort sheet takes focus and keeps it inside", async ({ page }) => {
     expect(await inside(), `after Shift+Tab ${i + 1}`).toBe(true);
   }
 });
+
+/* ── device roles (#205) ── */
+
+test.describe("device roles (#205)", () => {
+  test("APs are not listed as devices", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const bssids = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
+    expect(bssids.size).toBeGreaterThan(0);
+    await page.goto("/inventory?tab=devices&scope=all");
+    await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+    const macs = (await column(page, 0)).map(macOf);
+    expect(macs.length).toBeGreaterThan(0);
+    expect(macs.filter((m) => bssids.has(m))).toEqual([]);
+  });
+
+  test("APs only shows access points", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const bssids = new Set((await apiRows(page, "/api/access-points?scope=all")).map((a) => String(a.bssid)));
+    await page.goto("/inventory?tab=devices&scope=all&role=ap");
+    await expect(page.locator("table.data-table:visible tbody tr").first()).toBeVisible();
+    const macs = (await column(page, 0)).map(macOf);
+    expect(macs.length).toBeGreaterThan(0);
+    expect(macs.filter((m) => !bssids.has(m))).toEqual([]);
+  });
+
+  test("role filter round-trips the URL", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/inventory?tab=devices&scope=all");
+    const panel = await openPanel(page);
+    await panel.getByRole("radio", { name: "APs only" }).check();
+    await expect(page).toHaveURL(/[?&]role=ap(&|$)/);
+    await page.reload();
+    await expect(page).toHaveURL(/[?&]role=ap(&|$)/);
+    await expect(page.getByRole("button", { name: "Sort and filter, 1 active" })).toBeVisible();
+    const again = await openPanel(page);
+    await expect(again.getByRole("radio", { name: "APs only" })).toBeChecked();
+  });
+});

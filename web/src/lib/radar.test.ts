@@ -14,7 +14,7 @@ const ap = (bssid: string, channels: string, rssi: number | null, band = "2.4GHz
 });
 const dev = (mac: string, rssi: number, bands = "2.4GHz"): Device => ({
   mac, first_seen: 0, last_seen: 0, bands, last_rssi: rssi, min_rssi: rssi, max_rssi: rssi,
-  frames: 1, is_random: 0, last_ssid: null,
+  frames: 1, is_random: 0, last_ssid: null, role: "client", client_frames: 0,
 });
 
 test("rssi maps linearly from -30 at the inner ring to -90 at the edge, clamped", () => {

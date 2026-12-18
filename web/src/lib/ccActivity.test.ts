@@ -14,7 +14,7 @@ const ap = (bssid: string, first_seen: number): AccessPoint => ({
 });
 const dev = (mac: string, first_seen: number, is_random = 0): Device => ({
   mac, first_seen, last_seen: first_seen, bands: "2.4GHz", last_rssi: -70, min_rssi: -80, max_rssi: -60,
-  frames: 5, is_random, last_ssid: null,
+  frames: 5, is_random, last_ssid: null, role: "client", client_frames: 0,
 });
 
 const NOW = 1_000_000;

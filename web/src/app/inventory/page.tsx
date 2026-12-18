@@ -410,6 +410,7 @@ function DeviceTable({
                     <p className="font-mono text-xs text-ink">
                       {d.mac}
                       {d.is_random ? <span className="ml-2 text-rf-amber">RND</span> : null}
+                      {d.role === "both" ? <span className="ml-2 text-primary" title="Also beacons as an access point">AP+C</span> : null}
                     </p>
                     {d.last_ssid && <p className="text-sm text-phosphor-dim break-words">{d.last_ssid}</p>}
                     <p className="font-mono text-xs text-ink-mute flex flex-wrap gap-x-2">
@@ -441,6 +442,9 @@ function DeviceTable({
                     <td className="text-ink">
                       {d.mac}
                       {d.is_random ? <span className="ml-2 text-xs text-rf-amber">RND</span> : null}
+                      {d.role === "both" ? (
+                        <span className="ml-2 text-xs text-primary" title="Also beacons as an access point">AP+C</span>
+                      ) : null}
                     </td>
                     <td>
                       {d.bands.split(",").filter(Boolean).map((b) => (

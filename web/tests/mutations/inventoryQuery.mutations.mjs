@@ -15,7 +15,7 @@ export const MUTATIONS = [
    "apiPath carries only its own flag"],
   ["blank-q-sent", "  if (s.q.trim()) p.set(\"q\", s.q);", "  if (s.q) p.set(\"q\", s.q);",
    "apiPath carries only its own flag"],
-  ["count-ignores-flag", "+ (flag ? 1 : 0);", ";", "activeFilterCount counts sort, band and this tab's flag"],
+  ["count-ignores-flag", "+ (flag ? 1 : 0) +", "+", "activeFilterCount counts sort, band and this tab's flag"],
   ["count-wrong-flag", 'const flag = s.tab === "aps" ? s.trusted : s.muted;', "const flag = s.trusted || s.muted;",
    "activeFilterCount counts sort, band and this tab's flag"],
   ["mac-lowercase", "return (norm.toUpperCase().match(", "return (norm.match(", "formatMac"],
@@ -39,4 +39,13 @@ export const MUTATIONS = [
    "  if (url === toInventoryParams(pending)) return null;", "nextPending holds until its own URL lands, and yields to a URL it did not write"],
   ["pending-clears-on-any", "  if (url === toInventoryParams(pending) || !ours.has(url)) return null;\n  return pending;",
    "  return null;", "nextPending holds until its own URL lands, and yields to a URL it did not write"],
+  // #205: role filter on Devices
+  ["role-default-not-omitted", '  if (s.role !== DEFAULT_INV.role) p.set("role", s.role);\n  const qs', '  p.set("role", s.role);\n  const qs',
+   "role round-trips"],
+  ["role-unknown-kept", 'role: pick(p.get("role"), ROLES, DEFAULT_INV.role),', 'role: (p.get("role") || DEFAULT_INV.role) as Role,',
+   "unknown role falls back"],
+  ["role-leaks-to-aps", '  if (kind === "devices" && s.role !== DEFAULT_INV.role) p.set("role", s.role);',
+   '  if (s.role !== DEFAULT_INV.role) p.set("role", s.role);', "role only on devices"],
+  ["role-counted-on-aps", 'const role = s.tab === "devices" && s.role !== DEFAULT_INV.role;',
+   "const role = s.role !== DEFAULT_INV.role;", "role only on devices"],
 ];

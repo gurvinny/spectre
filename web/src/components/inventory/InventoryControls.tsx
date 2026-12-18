@@ -11,13 +11,23 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Search, SlidersHorizontal, X } from "lucide-react";
 import { Segmented } from "@/components/ui";
-import { activeFilterCount, pasteAsLine, type Band, type InvState, type Sort, type Tab } from "@/lib/inventoryQuery";
+import {
+  DEFAULT_INV, ROLES, activeFilterCount, pasteAsLine, type Band, type InvState, type Role, type Sort, type Tab,
+} from "@/lib/inventoryQuery";
 
 const SORT_LABEL: Record<Sort, string> = {
   recent: "Last seen",
   rssi_desc: "Strongest signal",
   rssi_asc: "Weakest signal",
   beacons: "Most beacons",
+};
+
+const ROLE_LABEL: Record<Role, string> = {
+  clients: "Clients",
+  client: "Clients only",
+  ap: "APs only",
+  both: "AP + client",
+  all: "All",
 };
 
 const BANDS: { value: Band; label: string }[] = [
@@ -54,7 +64,8 @@ export function InventoryControls({
   const flagOn = tab === "aps" ? state.trusted : state.muted;
   const flagLabel = tab === "aps" ? "Trusted only" : "Muted only";
   const active = activeFilterCount(state);
-  const reset = () => set({ sort: "recent", band: "all", [flagKey]: false });
+  const reset = () =>
+    set({ sort: "recent", band: "all", [flagKey]: false, ...(tab === "devices" ? { role: DEFAULT_INV.role } : {}) });
 
   return (
     <div className="flex flex-col gap-2">
@@ -244,6 +255,23 @@ function SortFilterButton({
           </label>
         ))}
       </fieldset>
+      {tab === "devices" && (
+        <fieldset className="flex flex-col gap-0.5">
+          <legend className="text-xs font-medium text-muted mb-1">Show</legend>
+          {ROLES.map((r) => (
+            <label key={r} className="flex items-center gap-2 min-h-11 sm:min-h-9 text-ui cursor-pointer">
+              <input
+                type="radio"
+                name={`${id}-role-${where}`}
+                checked={state.role === r}
+                onChange={() => set({ role: r })}
+                className="accent-[var(--color-primary)]"
+              />
+              {ROLE_LABEL[r]}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted">Band</span>
         <Segmented label="Band" value={state.band} options={BANDS} onChange={(band) => set({ band })} />

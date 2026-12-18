@@ -15,7 +15,7 @@ import {
 const parse = (qs: string) => parseInventoryParams(new URLSearchParams(qs));
 const FULL: InvState = {
   tab: "devices", scope: "all", q: "aa:bb:cc:dd:ee:ff, 11-22-33-44-55-66", sort: "rssi_asc",
-  band: "5", trusted: true, muted: true,
+  band: "5", trusted: true, muted: true, role: "ap",
 };
 
 test("round-trips every field", () => {
@@ -28,6 +28,7 @@ test("defaults are omitted", () => {
   assert.equal(toInventoryParams(DEFAULT_INV), "");
   assert.deepEqual(DEFAULT_INV, {
     tab: "aps", scope: "active", q: "", sort: "recent", band: "all", trusted: false, muted: false,
+    role: "clients",
   });
   assert.equal(toInventoryParams({ ...DEFAULT_INV, band: "5" }), "?band=5");
   assert.equal(toInventoryParams({ ...DEFAULT_INV, trusted: true, sort: "rssi_desc" }),
@@ -36,11 +37,11 @@ test("defaults are omitted", () => {
 
 test("key order is fixed", () => {
   assert.equal(toInventoryParams(FULL),
-    "?tab=devices&scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1&muted=1");
+    "?tab=devices&scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1&muted=1&role=ap");
 });
 
 test("unknown params fall back to defaults", () => {
-  assert.deepEqual(parse("sort=bogus&band=6&tab=x&scope=y&trusted=yes&muted=true"), DEFAULT_INV);
+  assert.deepEqual(parse("sort=bogus&band=6&tab=x&scope=y&trusted=yes&muted=true&role=router"), DEFAULT_INV);
   assert.deepEqual(parse(""), DEFAULT_INV);
 });
 
@@ -56,7 +57,7 @@ test("apiPath carries only its own flag", () => {
   assert.equal(apiPath("aps", FULL),
     "/api/access-points?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&trusted=1");
   assert.equal(apiPath("devices", FULL),
-    "/api/devices?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&muted=1");
+    "/api/devices?scope=all&q=aa%3Abb%3Acc%3Add%3Aee%3Aff%2C+11-22-33-44-55-66&sort=rssi_asc&band=5&muted=1&role=ap");
   assert.equal(apiPath("devices", { ...DEFAULT_INV, sort: "beacons" }), "/api/devices?scope=active");
   assert.equal(apiPath("aps", { ...DEFAULT_INV, sort: "beacons" }), "/api/access-points?scope=active&sort=beacons");
   assert.equal(apiPath("aps", { ...DEFAULT_INV, q: "   " }), "/api/access-points?scope=active");
@@ -64,11 +65,33 @@ test("apiPath carries only its own flag", () => {
 
 test("activeFilterCount counts sort, band and this tab's flag", () => {
   assert.equal(activeFilterCount(DEFAULT_INV), 0);
-  assert.equal(activeFilterCount(FULL), 3);
+  assert.equal(activeFilterCount(FULL), 4);
   assert.equal(activeFilterCount({ ...DEFAULT_INV, tab: "aps", muted: true }), 0);
   assert.equal(activeFilterCount({ ...DEFAULT_INV, tab: "aps", trusted: true }), 1);
   assert.equal(activeFilterCount({ ...DEFAULT_INV, tab: "devices", trusted: true }), 0);
   assert.equal(activeFilterCount({ ...DEFAULT_INV, q: "x" }), 0);
+});
+
+test("role round-trips", () => {
+  assert.equal(parse("tab=devices&role=ap").role, "ap");
+  assert.equal(parse("tab=devices&role=both").role, "both");
+  assert.match(toInventoryParams({ ...DEFAULT_INV, tab: "devices", role: "ap" }), /[?&]role=ap(&|$)/);
+  assert.equal(toInventoryParams({ ...DEFAULT_INV, tab: "devices", role: "clients" }), "?tab=devices");
+  assert.equal(parse("tab=devices").role, "clients");
+});
+
+test("unknown role falls back", () => {
+  assert.equal(parse("tab=devices&role=router").role, "clients");
+  assert.equal(parse("tab=devices&role=").role, "clients");
+});
+
+test("role only on devices", () => {
+  const s: InvState = { ...DEFAULT_INV, role: "both" };
+  assert.match(apiPath("devices", s), /[?&]role=both(&|$)/);
+  assert.doesNotMatch(apiPath("aps", s), /role=/);
+  assert.doesNotMatch(apiPath("devices", DEFAULT_INV), /role=/);
+  assert.equal(activeFilterCount({ ...DEFAULT_INV, tab: "devices", role: "all" }), 1);
+  assert.equal(activeFilterCount({ ...DEFAULT_INV, tab: "aps", role: "all" }), 0);
 });
 
 test("formatMac", () => {

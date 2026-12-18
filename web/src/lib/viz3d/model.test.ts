@@ -34,7 +34,7 @@ function baseInputs() {
       max_rssi: -40,
       frames: 20,
       is_random: 0,
-      last_ssid: "ExampleNet",
+      last_ssid: "ExampleNet", role: "client", client_frames: 0,
     },
   ];
   const frames: Frame[] = Array.from({ length: 6 }, (_, i) => ({

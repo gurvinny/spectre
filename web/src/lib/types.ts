@@ -82,6 +82,10 @@ export interface Device {
   frames: number;
   is_random: number;
   last_ssid: string | null;
+  /** Derived by the sensor (#205): "ap" rows appear only when asked for. */
+  role: "client" | "ap" | "both";
+  /** ToDS data frames this MAC sent: client evidence for an AP. */
+  client_frames: number;
 }
 
 export interface AccessPoint {
