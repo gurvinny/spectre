@@ -446,14 +446,17 @@ test.describe("device association (#206)", () => {
     await page.keyboard.press("Enter");
     await expect(items.first()).toBeVisible();
     const shown = await items.allInnerTexts();
-    expect(shown.length).toBe(n + 1);
-    await expect.poll(async () => (await probesNow()).slice(0, shown.length).join("|")).toContain(shown[0]);
+    // The opened list adds the other SSIDs; the newest stays in the summary only.
+    expect(shown.length).toBe(n);
+    const first = (await more.innerText()).replace(/\s*\+\d+\s*$/, "").trim();
+    expect(shown).not.toContain(first);
+    await expect.poll(async () => (await probesNow()).slice(0, shown.length + 1).join("|")).toContain(shown[0]);
 
     // Phone: the card lists every probed SSID, no hover needed.
     await page.setViewportSize({ width: 390, height: 844 });
     const card = page.getByRole("list", { name: "Client devices" }).getByRole("listitem").first();
     await expect(card).toContainText("Probing for");
-    for (const ssid of shown) await expect(card).toContainText(ssid);
+    for (const ssid of [first, ...shown]) await expect(card).toContainText(ssid);
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(String(linked.mac))}`);

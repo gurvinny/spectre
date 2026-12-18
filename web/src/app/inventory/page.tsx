@@ -20,7 +20,7 @@ import { Panel, Pill, Empty, Screen, SectionHeader } from "@/components/ui";
 import { InventoryControls } from "@/components/inventory/InventoryControls";
 import { CoverageLine } from "@/components/inventory/CoverageLine";
 import { rssiColor, timeAgo, bandColor } from "@/lib/format";
-import { apLinkHref, connectedLabel, probingLabel } from "@/lib/deviceSsids";
+import { apLinkHref, connectedAriaLabel, connectedLabel, connectedText, probingLabel } from "@/lib/deviceSsids";
 import {
   activeFilterCount, apiPath, nextPending, parseInventoryParams, toInventoryParams,
   type InvState, type Scope, type Tab,
@@ -509,10 +509,10 @@ function ConnectedTo({ d, phone = false }: { d: Device; phone?: boolean }) {
     <Link
       href={apLinkHref(c.bssid)}
       className={cn("group inline-flex flex-wrap items-baseline gap-x-2 hover:underline", phone && "text-sm")}
-      aria-label={`Connected to ${c.ssid || "unknown network"}, ${c.bssid}: open in Access points`}
+      aria-label={connectedAriaLabel(c)}
     >
       {phone && <span className="text-ink-mute">Connected to</span>}
-      <span className={c.ssid ? "text-phosphor-dim break-words" : "text-ink-mute"}>{c.ssid || "unknown SSID"}</span>
+      <span className={c.ssid ? "text-phosphor-dim break-words" : "text-ink-mute"}>{connectedText(c)}</span>
       <span className="font-mono text-xs text-ink-mute">{c.bssid}</span>
     </Link>
   );
@@ -520,7 +520,7 @@ function ConnectedTo({ d, phone = false }: { d: Device; phone?: boolean }) {
 
 /**
  * What a device probes for. The table shows the newest SSID; with more, "+N" is a
- * native disclosure (a tab stop that Enter or a click opens) listing them all, with
+ * native disclosure (a tab stop that Enter or a click opens) listing the others, with
  * the list in its title for hover. Phone cards list every SSID (at most 8): no hover
  * on touch.
  */
@@ -543,7 +543,7 @@ function ProbingFor({ d, phone = false }: { d: Device; phone?: boolean }) {
         <span className="ml-1.5 text-xs text-ink-mute group-open:hidden">+{p.more}</span>
       </summary>
       <ul className="mt-1 space-y-0.5 text-xs" aria-label="Probing for">
-        {p.all.map((ssid) => <li key={ssid} className="break-words">{ssid}</li>)}
+        {p.rest.map((ssid) => <li key={ssid} className="break-words">{ssid}</li>)}
       </ul>
     </details>
   );

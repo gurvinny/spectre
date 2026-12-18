@@ -20,4 +20,10 @@ export const MUTATIONS = [
    "the AP link opens the APs tab searched to that BSSID"],
   ["link-drops-query", 'scope: "all", q: bssid', 'scope: "all", q: ""',
    "the AP link opens the APs tab searched to that BSSID"],
+  ["aria-name-not-visible-text", "return `Connected to ${connectedText(c)},", 'return `Connected to ${c.ssid || "unknown network"},',
+   "the link's accessible name contains its visible text"],
+  ["unknown-text-blank", 'return c.ssid || "unknown SSID";', "return c.ssid;",
+   "the cell text names the SSID, or says it is unknown"],
+  ["opened-list-repeats-first", "rest: all.slice(1),", "rest: all,",
+   "probing shows the newest SSID and how many more"],
 ];
