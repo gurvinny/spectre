@@ -68,7 +68,8 @@ export function recentActivity(i: {
       key: `a:${a.bssid}`,
       ts: a.first_seen,
       kind: "ap",
-      title: a.ssid || "Hidden network",
+      // An inferred AP (#207) has no SSID because no beacon was heard, not a hidden one.
+      title: a.observed_via === "data" ? "Inferred AP, no beacon heard" : a.ssid || "Hidden network",
       detail: joined([a.bssid, a.band, a.last_rssi != null ? `${a.last_rssi} dBm` : null]),
     });
   }

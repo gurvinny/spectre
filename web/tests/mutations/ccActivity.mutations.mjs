@@ -44,4 +44,6 @@ export const MUTATIONS = [
    "airspaceStatus flags a device list cut at the fetch limit"],
   ["capped-never", "devicesCapped: i.devices.length >= DEVICE_FETCH_LIMIT,", "devicesCapped: false,",
    "airspaceStatus flags a device list cut at the fetch limit"],
+  ["inferred-shown-as-hidden", 'title: a.observed_via === "data" ? "Inferred AP, no beacon heard" : a.ssid || "Hidden network",',
+   'title: a.ssid || "Hidden network",', "an AP row names a hidden network and an inferred AP apart"],
 ];

@@ -54,6 +54,19 @@ test("new APs and devices only within the lookback", () => {
   assert.ok(rows.some((r) => r.detail.startsWith("CC")));
 });
 
+test("an AP row names a hidden network and an inferred AP apart", () => {
+  const rows = recentActivity({
+    ...none,
+    aps: [
+      { ...ap("AA", NOW - 10), ssid: "" },
+      { ...ap("BB", NOW - 20), ssid: "", observed_via: "data" },
+      ap("CC", NOW - 30),
+    ],
+    since: NOW, now: NOW,
+  });
+  assert.deepEqual(rows.map((r) => r.title), ["Hidden network", "Inferred AP, no beacon heard", "net-CC"]);
+});
+
 test("random-MAC devices collapse per hour", () => {
   const h = Math.floor(NOW / 3600) * 3600; // start of NOW's hour
   const rows = recentActivity({
