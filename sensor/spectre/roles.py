@@ -15,7 +15,7 @@ Project: SPECTRE
 """
 from __future__ import annotations
 
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from .models import Event
 
@@ -54,13 +54,3 @@ def is_client_frame(ev: Event) -> bool:
     return (ev.frame_type == "DATA" and ev.fc_flags is not None
             and ev.fc_flags & _DS_BITS == TO_DS)
 
-
-def is_group(mac: Optional[str]) -> bool:
-    """True for a broadcast/multicast address (group bit of the first octet),
-    and for a missing or unreadable one, which is never a station."""
-    if not mac:
-        return True
-    try:
-        return bool(int(mac[:2], 16) & 1)
-    except ValueError:
-        return True

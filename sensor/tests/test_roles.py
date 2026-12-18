@@ -1,9 +1,9 @@
-"""Device role rule, client-evidence gate and MAC group bit (#205). Author: gurvinny"""
+"""Device role rule, client-evidence gate and threshold clamp (#205). Author: gurvinny"""
 import unittest
 
 from _support import frame
 
-from spectre.roles import CLIENT_MIN_DEFAULT, client_min, device_role, is_client_frame, is_group
+from spectre.roles import CLIENT_MIN_DEFAULT, client_min, device_role, is_client_frame
 
 AP = "00:00:5E:00:53:01"
 DEV = "00:00:5E:00:53:10"
@@ -29,15 +29,6 @@ class TestRoles(unittest.TestCase):
         for kind in ("PROBE_REQ", "AUTH", "ASSOC_REQ", "REASSOC_REQ"):
             ev = frame(1.0, type=kind, src=DEV, dst=AP, bssid=AP, fl=0x01)
             self.assertFalse(is_client_frame(ev), kind)
-
-    def test_is_group(self):
-        self.assertTrue(is_group("01:00:5E:00:00:01"))
-        self.assertTrue(is_group("FF:FF:FF:FF:FF:FF"))
-        self.assertTrue(is_group(None))
-        self.assertTrue(is_group(""))
-        self.assertFalse(is_group("00:00:5E:00:53:10"))
-        # Locally administered (bit 1), not group (bit 0).
-        self.assertFalse(is_group("36:00:5E:00:53:13"))
 
     def test_client_min_clamps_bad_settings(self):
         # A cleared Settings field arrives as 0; it must not make every AP a client.

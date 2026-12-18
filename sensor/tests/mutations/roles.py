@@ -1,4 +1,4 @@
-"""Device role rule, client-evidence gate, MAC group bit (#205)."""
+"""Device role rule, client-evidence gate, threshold clamp (#205)."""
 TARGET = "spectre/roles.py"
 TESTS = "tests/test_roles.py"
 
@@ -19,10 +19,6 @@ MUTATIONS = [
      'return (ev.frame_type == "DATA" and ev.fc_flags is not None',
      'return (ev.fc_flags is not None',
      "test_client_frame_gate"),
-    ("group-bit-wrong",
-     "return bool(int(mac[:2], 16) & 1)",
-     "return bool(int(mac[:2], 16) & 2)",
-     "test_is_group"),
     ("threshold-not-clamped",
      "return max(1, int(value))",
      "return int(value)",
@@ -31,8 +27,4 @@ MUTATIONS = [
      "    except (TypeError, ValueError):\n        return CLIENT_MIN_DEFAULT\n",
      "    except ZeroDivisionError:\n        return CLIENT_MIN_DEFAULT\n",
      "test_client_min_clamps_bad_settings"),
-    ("group-missing-is-station",
-     "    if not mac:\n        return True\n",
-     "    if not mac:\n        return False\n",
-     "test_is_group"),
 ]
