@@ -288,6 +288,8 @@ class TestAssociation(PipelineCase):
         names = [f"Net{i}" for i in range(10)]
         for i, n in enumerate(names):
             self.probe(t + i, n)
+        # Memory per device stays bounded, not only what is stored.
+        self.assertEqual(len(self.pipe._devices[DEV]["probed_ssids"]), 8)
         r = self.rows()[DEV]
         self.assertEqual(r["probed_ssids"], names[::-1][:8])
         self.probe(t + 20, names[7])        # the 3rd most recent, repeated
