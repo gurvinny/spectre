@@ -275,13 +275,16 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         return (cut, None)  # active (default)
 
     def _inventory(kind: str, limit: int, scope: str, q: str, band: str,
-                   sort: str, *, muted: bool = False, trusted: bool = False) -> dict:
+                   sort: str, *, muted: bool = False, trusted: bool = False,
+                   role: str = "clients") -> dict:
         """Search, filter and sort in SQL before the limit, so a filtered or
         MAC-list view is complete; ``coverage`` says which listed MACs matched."""
         since, until = _inv_window("device" if kind == "devices" else "ap", scope)
         query = parse_query(q)
         limit = _clamp(limit, 2000)
-        flags = ({"muted": config.get("muted_devices", []) or [] if muted else None}
+        flags = ({"muted": config.get("muted_devices", []) or [] if muted else None,
+                  "role": role,
+                  "client_min": int(config.get("client_evidence_min_frames", 5))}
                  if kind == "devices" else {"trusted": trusted})
         # band/sort arrive validated (Literal -> 422); the store's ValueError is
         # a programming guard, not an input path.
@@ -295,8 +298,10 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
     def devices(limit: int = 500, scope: str = "active", q: str = "",
                 band: Literal["all", "2.4", "5"] = "all", muted: bool = False,
                 sort: Literal["recent", "rssi_desc", "rssi_asc"] = "recent",
+                role: Literal["clients", "client", "ap", "both", "all"] = "clients",
                 user: str = Depends(current_user)) -> dict:
-        r = _inventory("devices", limit, scope, q, band, sort, muted=muted)
+        # role: derived per row (#205); the default leaves out pure APs.
+        r = _inventory("devices", limit, scope, q, band, sort, muted=muted, role=role)
         return {"devices": r["rows"], "capped": r["capped"], "coverage": r["coverage"]}
 
     @app.get("/api/access-points")

@@ -204,6 +204,42 @@ class TestData(ApiCase):
         row = self.client.get("/api/access-points?scope=all").json()["access_points"][0]
         self.assertEqual(row["is_known"], 1)
 
+    def _roles_inv(self, ap_client_frames=0):
+        """Device rows for a client and for the AP's own MAC (#205)."""
+        self._inv()
+        now = time.time()
+        self.store.upsert_devices([{
+            "mac": AP, "first_seen": now, "last_seen": now, "bands": "2.4GHz",
+            "last_rssi": -50, "min_rssi": -50, "max_rssi": -50, "frames": 9,
+            "is_random": 0, "last_ssid": None, "client_frames": ap_client_frames}])
+
+    def test_devices_default_hides_aps(self):
+        self._roles_inv()
+        get = lambda qs: {d["mac"]: d["role"] for d in  # noqa: E731
+                          self.client.get(f"/api/devices?scope=all&{qs}").json()["devices"]}
+        default = get("")
+        self.assertNotIn(AP, default)
+        self.assertEqual(set(default.values()), {"client"})
+        self.assertEqual(get("role=clients"), default)
+        self.assertEqual(get("role=ap"), {AP: "ap"})
+        self.assertEqual(get("role=client"), default)
+        self.assertEqual(get("role=both"), {})
+        allr = get("role=all")
+        self.assertEqual((len(allr), allr[AP]), (4, "ap"))
+
+    def test_devices_bad_role_422(self):
+        self.assertEqual(self.client.get("/api/devices?role=router").status_code, 422)
+
+    def test_role_threshold_follows_setting(self):
+        self._roles_inv(ap_client_frames=3)
+        rows = lambda: {d["mac"]: d["role"] for d in  # noqa: E731
+                        self.client.get("/api/devices?role=all").json()["devices"]}
+        self.assertEqual(rows()[AP], "ap")
+        self.client.put("/api/settings", json={"client_evidence_min_frames": 3})
+        self.assertEqual(rows()[AP], "both")
+        cov = self.client.get(f"/api/devices?q={AP} AA:00:00:00:00:01").json()["coverage"]
+        self.assertEqual(cov["missing"], [])
+
     def test_bad_params_422(self):
         for path in ("/api/devices?sort=beacons", "/api/devices?sort=bogus",
                      "/api/devices?band=6", "/api/access-points?sort=bogus",

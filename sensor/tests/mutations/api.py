@@ -154,8 +154,8 @@ MUTATIONS = [
      "test_session_gets_a_snapshot_first"),
     # ── Inventory and search parameters (#197, #204) ──
     ("api-muted-flag-ignored",
-     'flags = ({"muted": config.get("muted_devices", []) or [] if muted else None}',
-     'flags = ({"muted": None}',
+     'flags = ({"muted": config.get("muted_devices", []) or [] if muted else None,',
+     'flags = ({"muted": None,',
      "test_devices_filters_and_sort"),
     ("api-coverage-always",
      "                    if len(query.macs) >= 2 else None)",
@@ -169,5 +169,15 @@ MUTATIONS = [
      "        return store.search(q, _clamp(limit, 50))",
      '        return {"results": store.search(q, _clamp(limit, 50))["results"], "macs": []}',
      "test_search_echoes_macs"),
+    # #205: role filter on the device inventory
+    ("api-role-ignored",
+     '                  "role": role,\n',
+     '                  "role": "all",\n',
+     "test_devices_default_hides_aps"),
+    ("api-threshold-hardcoded",
+     '"client_min": int(config.get("client_evidence_min_frames", 5))}',
+     '"client_min": 5}',
+     "test_role_threshold_follows_setting"),
 ]
+
 SURVIVORS = {}
