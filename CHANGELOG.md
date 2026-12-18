@@ -25,6 +25,10 @@ release names the firmware it ships.
   BSSID and links to its row on the Access points tab; "Probing for" shows the newest probed SSID and
   "+N", with the full list on hover and focus. Phone cards show the same two lines. Settings >
   Retention adds "Association expiry" (#206).
+- Inventory Access points: an AP heard only through its clients' data shows "Inferred, no beacon
+  heard" in place of its SSID, has no Trust control until a beacon confirms it, and the Sort & filter
+  control adds "Hide inferred". Settings > Retention adds "Inferred AP minimum" and "Inferred AP
+  window" (#207).
 
 ### Sensor
 - `/api/devices` and `/api/access-points` take `q`, `band`, `sort` and `muted`/`trusted`, applied in SQL
@@ -43,6 +47,14 @@ release names the firmware it ships.
   assoc frames. `/api/devices` rows carry `assoc_bssid`, `assoc_seen` and `assoc_ssid` (the AP's SSID,
   read at request time). Probed SSIDs are kept separately (`last_probed_ssid`, `probed_ssids`, newest
   first, at most 8) and device search covers them. `last_ssid` is no longer returned (#206).
+- APs heard only through client data frames are listed as inferred: a BSSID named by at least
+  `inferred_ap_min_frames` (default 5) ToDS or FromDS data frames within `inferred_ap_window_seconds`
+  (default 60) becomes an AP row with `observed_via: "data"` and no SSID; management frames never
+  count, and the candidate list is capped at 4096 BSSIDs. A later beacon confirms it in place. They
+  cannot be trusted until a beacon confirms them: a Known Networks entry for one is accepted but
+  applies only once a beacon arrives. `/api/access-points?inferred=show|hide` (default `show`); the
+  overview adds `inferred_aps`, and `known_aps` counts only beacon-confirmed APs. A stored AP is never
+  downgraded to inferred or loses its SSID when it is re-seen only through data (#207).
 - The session cookie is marked `Secure` when the console is reached over HTTPS, directly or through a
   trusted proxy's `X-Forwarded-Proto`. `SPECTRE_SECURE_COOKIE=true|false` forces it either way; plain
   HTTP setups keep working unchanged (#198).
