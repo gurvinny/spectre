@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections import deque
 from typing import Optional
@@ -26,7 +27,7 @@ from typing import Optional
 from .config import Config
 from .detect import Engine, SlidingWindow
 from .models import Event, Threat, now
-from .roles import client_min as _client_min, device_role, is_client_frame
+from .roles import association, client_min as _client_min, device_role, is_client_frame
 from .store import Store
 from .wazuh import WazuhForwarder
 
@@ -38,6 +39,7 @@ SUBSCRIBER_QUEUE_CAP = 50
 MALFORMED_WARN_S = 60.0   # at most one dropped-lifecycle-line warning per board per minute
 BAD_LINE_ROW_S = 10.0     # at most one stored bad_line row per board per 10 s; the rest are counted
 BAD_LINE_MAX_BYTES = 2048 # bytes of a bad line kept as hex; longer lines are cut
+PROBED_CAP = 8            # probed SSIDs kept per device, newest first (#206)
 
 
 def _is_random_mac(mac: Optional[str]) -> bool:
@@ -221,15 +223,7 @@ class Pipeline:
         # Client device (from src, excluding broadcast).
         mac = ev.src
         if mac and mac != "FF:FF:FF:FF:FF:FF":
-            d = self._devices.get(mac)
-            if d is None:
-                d = self._devices[mac] = {
-                    "mac": mac, "first_seen": ev.received_at,
-                    "last_seen": ev.received_at, "bands": set(),
-                    "last_rssi": ev.rssi, "min_rssi": ev.rssi,
-                    "max_rssi": ev.rssi, "frames": 0,
-                    "is_random": int(_is_random_mac(mac)), "last_ssid": None,
-                    "client_frames": 0}
+            d = self._device(mac, ev, ev.rssi)
             d["last_seen"] = ev.received_at
             d["frames"] += 1
             # Client evidence for the role rule (roles.py): ToDS data only.
@@ -241,10 +235,42 @@ class Pipeline:
                 d["last_rssi"] = ev.rssi
                 d["min_rssi"] = min(d["min_rssi"] or ev.rssi, ev.rssi)
                 d["max_rssi"] = max(d["max_rssi"] or ev.rssi, ev.rssi)
-            # An AP's own beacons name its network, not one it is "on".
-            if ev.ssid and not own_ap_frame:
-                d["last_ssid"] = ev.ssid
+            # What a device looks for: probe requests naming a network (the
+            # parser already turned a wildcard "?" or "" into None). The newest
+            # first, de-duplicated, at most PROBED_CAP (O(cap)).
+            if ev.frame_type == "PROBE_REQ" and ev.ssid:
+                d["last_probed_ssid"] = ev.ssid
+                probed = d["probed_ssids"]
+                if ev.ssid in probed:
+                    probed.remove(ev.ssid)
+                probed.insert(0, ev.ssid)
+                del probed[PROBED_CAP:]
             self._dirty_devices.add(mac)
+
+        # The AP a client is connected to, from data frames only (roles.py). A
+        # FromDS frame names a receiver that may never have transmitted yet.
+        a = association(ev)
+        if a is not None:
+            client, bssid = a
+            d = self._device(client, ev, None)
+            d["last_seen"] = max(d["last_seen"], ev.received_at)
+            d["assoc_bssid"], d["assoc_seen"] = bssid, ev.received_at
+            if ev.band:
+                d["bands"].add(ev.band)
+            self._dirty_devices.add(client)
+
+    def _device(self, mac: str, ev: Event, rssi: Optional[int]) -> dict:
+        """The in-memory device row for *mac*, created on first sight."""
+        d = self._devices.get(mac)
+        if d is None:
+            d = self._devices[mac] = {
+                "mac": mac, "first_seen": ev.received_at,
+                "last_seen": ev.received_at, "bands": set(),
+                "last_rssi": rssi, "min_rssi": rssi, "max_rssi": rssi,
+                "frames": 0, "is_random": int(_is_random_mac(mac)),
+                "client_frames": 0, "assoc_bssid": None, "assoc_seen": None,
+                "last_probed_ssid": None, "probed_ssids": []}
+        return d
 
     def _handle_threat(self, t: Threat) -> None:
         cooldown = float(self.cfg("threat_cooldown_seconds", 30))
@@ -361,7 +387,8 @@ class Pipeline:
 
     def _device_row(self, mac: str) -> dict:
         d = self._devices[mac]
-        return {**d, "bands": ",".join(sorted(d["bands"]))}
+        return {**d, "bands": ",".join(sorted(d["bands"])),
+                "probed_ssids": json.dumps(d["probed_ssids"])}
 
     def _ap_row(self, bssid: str) -> dict:
         a = self._aps[bssid]

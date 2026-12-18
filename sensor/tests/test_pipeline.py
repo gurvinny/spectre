@@ -65,8 +65,8 @@ class TestInventory(PipelineCase):
         self.assertEqual(self.store.list_aps(), [])
         [d] = self.store.list_devices()
         self.assertEqual((d["mac"], d["frames"], d["min_rssi"], d["max_rssi"],
-                          d["last_rssi"], d["bands"]),
-                         (DEV, 3, -70, -40, -55, "2.4GHz"))
+                          d["last_rssi"], d["last_probed_ssid"], d["bands"]),
+                         (DEV, 3, -70, -40, -55, "Home", "2.4GHz"))
 
     def test_broadcast_source_is_not_inventoried(self):
         self.pipe.ingest(frame(time.time(), type="DATA", src="ff:ff:ff:ff:ff:ff"))
@@ -136,21 +136,22 @@ class TestDeviceRole(PipelineCase):
         self.beacon(t)
         self.ingest(t + 1, type="PROBE_RESP", src=AP, dst=DEV, bssid=AP, ssid="ExampleNet")
         self.ingest(t + 2, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02)
-        self.assertEqual(self.roles(), {AP: "ap"})
-        self.assertEqual(self.store.list_devices(), [])
-        self.assertEqual(self.pipe.overview()["devices"], 0)
-        self.assertEqual(self.pipe.build_summary()["devices"], 0)
+        # DEV receives FromDS data, so it is a client row (#206); the AP is not.
+        self.assertEqual(self.roles(), {AP: "ap", DEV: "client"})
+        self.assertEqual([d["mac"] for d in self.store.list_devices()], [DEV])
+        self.assertEqual(self.pipe.overview()["devices"], 1)
+        self.assertEqual(self.pipe.build_summary()["devices"], 1)
         self.assertEqual(self.pipe.overview()["access_points"], 1)
 
     def test_frame_before_first_beacon_reclassifies_without_work(self):
         t = time.time()
         self.ingest(t, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02)
-        self.assertEqual(self.roles(), {AP: "client"})
-        self.assertEqual(self.pipe.overview()["devices"], 1)
+        self.assertEqual(self.roles(), {AP: "client", DEV: "client"})
+        self.assertEqual(self.pipe.overview()["devices"], 2)
         self.beacon(t + 1)
-        self.assertEqual(self.roles(), {AP: "ap"})
-        self.assertEqual([d["mac"] for d in self.store.list_devices()], [])
-        self.assertEqual(self.pipe.overview()["devices"], 0)
+        self.assertEqual(self.roles(), {AP: "ap", DEV: "client"})
+        self.assertEqual([d["mac"] for d in self.store.list_devices()], [DEV])
+        self.assertEqual(self.pipe.overview()["devices"], 1)
 
     def test_beaconing_mac_with_five_tods_is_both(self):
         t = time.time()
@@ -196,14 +197,16 @@ class TestDeviceRole(PipelineCase):
                             fl=fl)
         self.assertEqual(self.roles()[AP], "ap")
         self.assertEqual(self.pipe._devices[AP]["client_frames"], 0)
-        self.assertEqual(self.pipe.device_count(), 0)
+        # Only OTHER, the receiver of the AP's FromDS data (#206), is a client.
+        self.assertEqual(self.pipe.device_count(), 1)
+        self.assertEqual(self.roles()[OTHER], "client")
 
     def test_known_network_mac_is_ap(self):
         self.store.add_known_network("Mine", DEV.lower(), None)
         self.pipe.refresh_known_networks()
         self.ingest(time.time(), type="DATA", src=DEV, dst=OTHER, bssid=DEV, fl=0x02)
-        self.assertEqual(self.pipe.overview()["devices"], 0)
-        self.assertEqual(self.roles(), {DEV: "ap"})
+        self.assertEqual(self.pipe.overview()["devices"], 1)        # OTHER only
+        self.assertEqual(self.roles(), {DEV: "ap", OTHER: "client"})
 
     def test_sql_and_memory_roles_agree(self):
         t = time.time()
@@ -224,6 +227,124 @@ class TestDeviceRole(PipelineCase):
         self.pipe._flush_inventory()
         [row] = self.store.list_devices(role="all")
         self.assertEqual((row["last_probed_ssid"], row["probed_ssids"]), (None, []))
+
+
+DEV2 = "00:00:5E:00:53:20"
+
+
+class TestAssociation(PipelineCase):
+    """The AP a client is connected to comes from data frames; what it probes
+    for is kept apart (#206)."""
+
+    def ingest(self, t, **fields):
+        self.pipe.ingest(frame(t, **fields))
+
+    def rows(self):
+        self.pipe._flush_inventory()
+        return {d["mac"]: d for d in self.store.list_devices(role="all")}
+
+    def probe(self, t, ssid, mac=DEV):
+        self.ingest(t, type="PROBE_REQ", src=mac, dst="FF:FF:FF:FF:FF:FF",
+                    bssid="FF:FF:FF:FF:FF:FF", ssid=ssid)
+
+    def test_tods_sets_association(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01)
+        r = self.rows()[DEV]
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"]), (AP, t))
+
+    def test_fromds_creates_receiver_device(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=AP, dst=DEV2, bssid=AP, fl=0x02, rssi=-30)
+        rows = self.rows()
+        self.assertEqual((rows[DEV2]["assoc_bssid"], rows[DEV2]["role"]), (AP, "client"))
+        # It transmitted nothing: no frames and no RSSI of its own.
+        self.assertEqual((rows[DEV2]["frames"], rows[DEV2]["last_rssi"]), (0, None))
+        # The AP's own transmission is not its association.
+        self.assertIsNone(rows[AP]["assoc_bssid"])
+        # A later ToDS frame from it counts on the same row.
+        self.ingest(t + 1, type="DATA", src=DEV2, dst=AP, bssid=AP, fl=0x01, rssi=-61)
+        r = self.rows()[DEV2]
+        self.assertEqual((r["frames"], r["last_rssi"], r["assoc_seen"]), (1, -61, t + 1))
+
+    def test_wds_and_broadcast_ignored(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x03)
+        self.ingest(t, type="DATA", src=AP, dst="01:00:5E:00:00:FB", bssid=AP, fl=0x02)
+        self.ingest(t, type="DATA", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP, fl=0x02)
+        rows = self.rows()
+        self.assertEqual(set(rows), {DEV, AP})
+        self.assertIsNone(rows[DEV]["assoc_bssid"])
+
+    def test_probe_sets_probes_not_association(self):
+        self.probe(time.time(), "Cafe")
+        r = self.rows()[DEV]
+        self.assertEqual((r["last_probed_ssid"], r["probed_ssids"], r["assoc_bssid"]),
+                         ("Cafe", ["Cafe"], None))
+        self.assertNotIn("last_ssid", r)
+
+    def test_probe_set_capped_and_deduped(self):
+        t = time.time()
+        names = [f"Net{i}" for i in range(10)]
+        for i, n in enumerate(names):
+            self.probe(t + i, n)
+        r = self.rows()[DEV]
+        self.assertEqual(r["probed_ssids"], names[::-1][:8])
+        self.probe(t + 20, names[7])        # the 3rd most recent, repeated
+        r = self.rows()[DEV]
+        self.assertEqual(r["probed_ssids"][0], "Net7")
+        self.assertEqual(len(r["probed_ssids"]), 8)
+        self.assertEqual(r["probed_ssids"].count("Net7"), 1)
+        self.assertEqual(r["probed_ssids"], ["Net7", "Net9", "Net8", "Net6", "Net5",
+                                             "Net4", "Net3", "Net2"])
+        self.assertEqual(r["last_probed_ssid"], "Net7")
+
+    def test_empty_and_wildcard_probe_ignored(self):
+        t = time.time()
+        self.probe(t, "Cafe")
+        self.probe(t + 1, "")
+        self.probe(t + 2, "?")
+        r = self.rows()[DEV]
+        self.assertEqual((r["last_probed_ssid"], r["probed_ssids"]), ("Cafe", ["Cafe"]))
+
+    def test_other_frames_never_set_probes(self):
+        t = time.time()
+        for kind in ("ASSOC_REQ", "REASSOC_REQ"):
+            self.ingest(t, type=kind, src=DEV, dst=AP, bssid=AP, ssid="Elsewhere")
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01, ssid="Elsewhere")
+        r = self.rows()[DEV]
+        self.assertEqual((r["last_probed_ssid"], r["probed_ssids"]), (None, []))
+
+    def test_spoofed_deauth_does_not_clear(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01)
+        for kind in ("DEAUTH", "DISASSOC"):
+            self.ingest(t + 1, type=kind, src=AP, dst=DEV, bssid=AP, fl=0x02)
+            self.ingest(t + 1, type=kind, src=DEV, dst=ROGUE, bssid=ROGUE, fl=0x01)
+        r = self.rows()[DEV]
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"]), (AP, t))
+        # Management frames create no receiver device either.
+        self.ingest(t + 2, type="AUTH", src=AP, dst=DEV2, bssid=AP, fl=0x02)
+        self.assertNotIn(DEV2, self.rows())
+
+    def test_new_ap_replaces_association(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01)
+        self.ingest(t + 1, type="DATA", src=ROGUE, dst=DEV, bssid=ROGUE, fl=0x02)
+        self.assertEqual(self.rows()[DEV]["assoc_bssid"], ROGUE)
+
+    def test_restart_keeps_association_and_probes(self):
+        t = time.time()
+        self.ingest(t, type="BEACON", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP,
+                    ssid="ExampleNet")
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01)
+        self.probe(t, "Cafe")
+        self.pipe._flush_inventory()
+        self.pipe = Pipeline(self.store, self.cfg)        # restart: empty maps
+        self.ingest(t + 5, type="DATA", src=DEV, dst="00:00:5E:00:53:30", fl=0x00)
+        r = self.rows()[DEV]
+        self.assertEqual((r["assoc_bssid"], r["assoc_ssid"], r["probed_ssids"]),
+                         (AP, "ExampleNet", ["Cafe"]))
 
 
 class TestThreats(PipelineCase):

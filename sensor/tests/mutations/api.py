@@ -178,6 +178,14 @@ MUTATIONS = [
      '"client_min": client_min(config.get("client_evidence_min_frames"))}',
      '"client_min": 5}',
      "test_role_threshold_follows_setting"),
+    ("assoc-expiry-setting-ignored",
+     'shape = ({"assoc_expiry": assoc_expiry(config.get("assoc_expiry_seconds"))}',
+     'shape = ({"assoc_expiry": 300}',
+     "test_association_expires_by_setting"),
+    ("assoc-expiry-setting-unguarded",
+     'shape = ({"assoc_expiry": assoc_expiry(config.get("assoc_expiry_seconds"))}',
+     'shape = ({"assoc_expiry": config.get("assoc_expiry_seconds")}',
+     "test_association_expires_by_setting"),
 ]
 
 SURVIVORS = {}

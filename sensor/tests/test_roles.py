@@ -1,9 +1,11 @@
-"""Device role rule, client-evidence gate and threshold clamp (#205). Author: gurvinny"""
+"""Device role rule, client-evidence gate, threshold clamp (#205); MAC group bit,
+association direction, association expiry setting (#206). Author: gurvinny"""
 import unittest
 
 from _support import frame
 
-from spectre.roles import CLIENT_MIN_DEFAULT, client_min, device_role, is_client_frame
+from spectre.roles import (ASSOC_EXPIRY_DEFAULT, CLIENT_MIN_DEFAULT, assoc_expiry, association,
+                           client_min, device_role, is_client_frame, is_group)
 
 AP = "00:00:5E:00:53:01"
 DEV = "00:00:5E:00:53:10"
@@ -40,6 +42,41 @@ class TestRoles(unittest.TestCase):
         for bad in (None, "", "x", [], {}):
             self.assertEqual(client_min(bad), CLIENT_MIN_DEFAULT, repr(bad))
         self.assertEqual(CLIENT_MIN_DEFAULT, 5)
+
+    def test_is_group(self):
+        self.assertTrue(is_group("01:00:5E:00:00:01"))
+        self.assertTrue(is_group("FF:FF:FF:FF:FF:FF"))
+        self.assertTrue(is_group(None))
+        self.assertTrue(is_group(""))
+        self.assertTrue(is_group("zz:00"))
+        self.assertFalse(is_group("00:00:5E:00:53:10"))
+        # Locally administered (bit 1), not group (bit 0).
+        self.assertFalse(is_group("36:00:5E:00:53:13"))
+
+    def test_association_direction(self):
+        def data(fl, src=DEV, dst=AP, bssid=AP, kind="DATA"):
+            return frame(1.0, type=kind, src=src, dst=dst, bssid=bssid, fl=fl)
+        self.assertEqual(association(data(0x01)), (DEV, AP))                  # ToDS
+        self.assertEqual(association(data(0x41)), (DEV, AP))                  # + protected
+        self.assertEqual(association(data(0x02, src=AP, dst=DEV)), (DEV, AP))  # FromDS
+        self.assertIsNone(association(data(0x02, src=AP, dst="01:00:5E:00:00:FB")))
+        self.assertIsNone(association(data(0x02, src=AP, dst="FF:FF:FF:FF:FF:FF")))
+        self.assertIsNone(association(data(0x03)))                            # WDS / mesh
+        self.assertIsNone(association(data(0x00)))
+        self.assertIsNone(association(data(0x01, bssid="FF:FF:FF:FF:FF:FF")))
+        self.assertIsNone(association(frame(1.0, type="DATA", src=DEV, dst=AP)))  # no fl
+        self.assertIsNone(association(frame(1.0, type="DATA", src=DEV, dst=AP, fl=0x01)))
+        for kind in ("DEAUTH", "DISASSOC", "AUTH", "ASSOC_REQ", "PROBE_REQ"):
+            self.assertIsNone(association(data(0x01, kind=kind)), kind)
+            self.assertIsNone(association(data(0x02, src=AP, dst=DEV, kind=kind)), kind)
+
+    def test_assoc_expiry_reads_bad_settings_as_default(self):
+        self.assertEqual(assoc_expiry(10), 10.0)
+        self.assertEqual(assoc_expiry("12.5"), 12.5)
+        self.assertEqual(assoc_expiry(0), 0.0)
+        for bad in (None, "", "x", [], {}, -1, float("nan"), float("inf"), "inf"):
+            self.assertEqual(assoc_expiry(bad), ASSOC_EXPIRY_DEFAULT, repr(bad))
+        self.assertEqual(ASSOC_EXPIRY_DEFAULT, 300.0)
 
 
 if __name__ == "__main__":

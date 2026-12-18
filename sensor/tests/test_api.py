@@ -227,6 +227,31 @@ class TestData(ApiCase):
         allr = get("role=all")
         self.assertEqual((len(allr), allr[AP]), (4, "ap"))
 
+    def test_association_expires_by_setting(self):
+        now = time.time()
+        self._inv()
+        self.store.upsert_devices([{
+            "mac": "AA:00:00:00:00:01", "first_seen": now, "last_seen": now,
+            "bands": "2.4GHz", "last_rssi": -40, "min_rssi": -40, "max_rssi": -40,
+            "frames": 2, "is_random": 0, "assoc_bssid": AP, "assoc_seen": now - 11,
+            "last_probed_ssid": "Cafe", "probed_ssids": '["Cafe", "Home"]'}])
+        row = lambda: [d for d in self.client.get("/api/devices").json()["devices"]  # noqa: E731
+                       if d["mac"] == "AA:00:00:00:00:01"][0]
+        r = row()
+        self.assertEqual((r["assoc_bssid"], r["assoc_ssid"], r["probed_ssids"]),
+                         (AP, "ExampleNet", ["Cafe", "Home"]))
+        self.assertNotIn("last_ssid", r)
+        self.client.put("/api/settings", json={"assoc_expiry_seconds": 10})
+        r = row()
+        self.assertEqual((r["assoc_bssid"], r["assoc_seen"], r["assoc_ssid"]),
+                         (None, None, None))
+        self.assertEqual(r["probed_ssids"], ["Cafe", "Home"])
+        # An unreadable setting falls back to the default instead of failing.
+        self.client.put("/api/settings", json={"assoc_expiry_seconds": "soon"})
+        self.assertEqual(row()["assoc_bssid"], AP)
+        cov = self.client.get("/api/devices?q=AA:00:00:00:00:01 AA:00:00:00:00:09")
+        self.assertEqual(cov.status_code, 200)
+
     def test_devices_bad_role_422(self):
         self.assertEqual(self.client.get("/api/devices?role=router").status_code, 422)
 

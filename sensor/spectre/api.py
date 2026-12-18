@@ -25,7 +25,7 @@ from .auth import hash_password, new_session_token, verify_password
 from .config import Config
 from .pipeline import Pipeline
 from .query import parse_query
-from .roles import client_min
+from .roles import assoc_expiry, client_min
 from .store import Store
 
 log = logging.getLogger("spectre.api")
@@ -290,7 +290,10 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         # band/sort arrive validated (Literal -> 422); the store's ValueError is
         # a programming guard, not an input path.
         lister = store.list_devices if kind == "devices" else store.list_aps
-        rows = lister(limit, since, until, q=query, band=band, sort=sort, **flags)
+        # Association expiry (#206) shapes device rows, not which rows match.
+        shape = ({"assoc_expiry": assoc_expiry(config.get("assoc_expiry_seconds"))}
+                 if kind == "devices" else {})
+        rows = lister(limit, since, until, q=query, band=band, sort=sort, **flags, **shape)
         coverage = (store.inventory_coverage(kind, query, since, until, band=band, **flags)
                     if len(query.macs) >= 2 else None)
         return {"rows": rows, "capped": len(rows) == limit, "coverage": coverage}

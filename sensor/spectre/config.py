@@ -48,6 +48,7 @@ DEFAULTS: dict[str, Any] = {
     "ap_active_seconds": 1800,           # 30 min in the active list
     "ap_retention_hours": 168,           # keep APs a week before purging
     "client_evidence_min_frames": 5,     # ToDS data frames before an AP also counts as a client
+    "assoc_expiry_seconds": 300,         # drop "connected to" after no data for this long
     # wazuh
     "wazuh_enabled": True,
     "wazuh_host": "192.0.2.20",     # documentation address (RFC 5737): set your SIEM
