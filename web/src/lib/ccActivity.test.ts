@@ -14,7 +14,8 @@ const ap = (bssid: string, first_seen: number): AccessPoint => ({
 });
 const dev = (mac: string, first_seen: number, is_random = 0): Device => ({
   mac, first_seen, last_seen: first_seen, bands: "2.4GHz", last_rssi: -70, min_rssi: -80, max_rssi: -60,
-  frames: 5, is_random, last_ssid: null, role: "client", client_frames: 0,
+  frames: 5, is_random, role: "client", client_frames: 0,
+  assoc_bssid: null, assoc_seen: null, assoc_ssid: null, last_probed_ssid: null, probed_ssids: [],
 });
 
 const NOW = 1_000_000;
@@ -108,4 +109,14 @@ test("airspaceStatus flags a device list cut at the fetch limit", () => {
   const many = Array.from({ length: DEVICE_FETCH_LIMIT }, (_, k) => dev(`M${k}`, NOW - 10));
   assert.equal(airspaceStatus({ ...none, devices: many, now: NOW }).devicesCapped, true);
   assert.equal(airspaceStatus({ ...none, devices: many.slice(1), now: NOW }).devicesCapped, false);
+});
+
+test("a new device row names what it probes for", () => {
+  const d = { ...dev("00:00:5E:00:53:10", NOW - 10), last_probed_ssid: "Cafe", probed_ssids: ["Cafe", "Home"] };
+  const [row] = recentActivity({ ...none, devices: [d], since: NOW, now: NOW });
+  assert.equal(row.detail, "00:00:5E:00:53:10 · probing Cafe · -70 dBm");
+  // Retired field: a stale last_ssid is never shown.
+  const old = { ...dev("00:00:5E:00:53:11", NOW - 10), last_ssid: "Old" };
+  const [row2] = recentActivity({ ...none, devices: [old], since: NOW, now: NOW });
+  assert.equal(row2.detail, "00:00:5E:00:53:11 · -70 dBm");
 });

@@ -2,6 +2,10 @@
 export const TARGET = "src/lib/ccActivity.ts";
 export const TESTS = "src/lib/ccActivity.test.ts";
 export const MUTATIONS = [
+  ["cc-uses-last-ssid", "d.last_probed_ssid ? `probing ${d.last_probed_ssid}` : null",
+   "d.last_ssid ? `probing ${d.last_ssid}` : null", "a new device row names what it probes for"],
+  ["cc-drops-probe", "d.last_probed_ssid ? `probing ${d.last_probed_ssid}` : null", "null",
+   "a new device row names what it probes for"],
   ["mode-window-exclusive", 'threats.some((t) => t.ts >= since)', "threats.some((t) => t.ts > since)",
    "ccMode is clear only when no threat is inside the window"],
   ["mode-inverted", '? "queue" : "clear"', '? "clear" : "queue"',

@@ -10,6 +10,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, ShieldPlus, Bell, BellOff } from "lucide-react";
 import { usePoll } from "@/hooks/usePoll";
@@ -19,6 +20,7 @@ import { Panel, Pill, Empty, Screen, SectionHeader } from "@/components/ui";
 import { InventoryControls } from "@/components/inventory/InventoryControls";
 import { CoverageLine } from "@/components/inventory/CoverageLine";
 import { rssiColor, timeAgo, bandColor } from "@/lib/format";
+import { apLinkHref, connectedLabel, probingLabel } from "@/lib/deviceSsids";
 import {
   activeFilterCount, apiPath, nextPending, parseInventoryParams, toInventoryParams,
   type InvState, type Scope, type Tab,
@@ -412,7 +414,8 @@ function DeviceTable({
                       {d.is_random ? <span className="ml-2 text-rf-amber">RND</span> : null}
                       {d.role === "both" ? <span className="ml-2 text-primary" title="Also beacons as an access point">AP+C</span> : null}
                     </p>
-                    {d.last_ssid && <p className="text-sm text-phosphor-dim break-words">{d.last_ssid}</p>}
+                    <ConnectedTo d={d} phone />
+                    <ProbingFor d={d} phone />
                     <p className="font-mono text-xs text-ink-mute flex flex-wrap gap-x-2">
                       {d.bands.split(",").filter(Boolean).map((b) => (
                         <span key={b} style={{ color: bandColor(b) }}>{b.replace("GHz", "G")}</span>
@@ -430,7 +433,7 @@ function DeviceTable({
           <table className="data-table max-md:hidden">
             <thead>
               <tr>
-                <th>MAC</th><th>Bands</th><th>Last SSID</th><th>RSSI</th>
+                <th>MAC</th><th>Bands</th><th>Connected to</th><th>Probing for</th><th>RSSI</th>
                 <th>Frames</th><th>First</th><th>Last</th><th>Alerts</th>
               </tr>
             </thead>
@@ -453,7 +456,8 @@ function DeviceTable({
                         </span>
                       ))}
                     </td>
-                    <td className="text-phosphor-dim">{d.last_ssid ?? "—"}</td>
+                    <td><ConnectedTo d={d} /></td>
+                    <td><ProbingFor d={d} /></td>
                     <td>
                       <span style={{ color: rssiColor(d.last_rssi) }}>{d.last_rssi ?? "—"}</span>
                       <span className="text-ink-mute text-xs"> ({d.min_rssi}/{d.max_rssi})</span>
@@ -494,5 +498,40 @@ function MuteControl({ muted, onToggle }: { muted: boolean; onToggle: () => void
       {muted ? <BellOff size={13} aria-hidden="true" /> : <Bell size={13} aria-hidden="true" />}
       {muted ? "Muted" : "Mute"}
     </button>
+  );
+}
+
+/** The AP a device is connected to: SSID, then BSSID, linking to that AP's row (#206). */
+function ConnectedTo({ d, phone = false }: { d: Device; phone?: boolean }) {
+  const c = connectedLabel(d);
+  if (!c) return phone ? null : <span className="text-ink-mute">—</span>;
+  return (
+    <Link
+      href={apLinkHref(c.bssid)}
+      className={cn("group inline-flex flex-wrap items-baseline gap-x-2 hover:underline", phone && "text-sm")}
+      aria-label={`Connected to ${c.ssid || "unknown network"}, ${c.bssid}: open in Access points`}
+    >
+      {phone && <span className="text-ink-mute">Connected to</span>}
+      <span className={c.ssid ? "text-phosphor-dim break-words" : "text-ink-mute"}>{c.ssid || "unknown SSID"}</span>
+      <span className="font-mono text-xs text-ink-mute">{c.bssid}</span>
+    </Link>
+  );
+}
+
+/** What a device probes for: the newest SSID and +N, the full list on hover and focus. */
+function ProbingFor({ d, phone = false }: { d: Device; phone?: boolean }) {
+  const p = probingLabel(d);
+  if (!p) return phone ? null : <span className="text-ink-mute">—</span>;
+  const id = `probes-${d.mac}${phone ? "-m" : ""}`;
+  const list = p.all.join(", ");
+  return (
+    <p className={cn("text-phosphor-dim break-words", phone && "text-sm")}>
+      {phone && <span className="text-ink-mute mr-2">Probing for</span>}
+      <span tabIndex={0} title={list} aria-describedby={id} className="rounded-sm focus-visible:outline focus-visible:outline-1">
+        {p.first}
+        {p.more > 0 && <span className="ml-1.5 text-xs text-ink-mute">+{p.more}</span>}
+      </span>
+      <span id={id} className="sr-only">Probing for {list}</span>
+    </p>
   );
 }

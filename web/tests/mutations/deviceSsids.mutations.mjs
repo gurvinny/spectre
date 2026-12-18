@@ -1,0 +1,21 @@
+// Devices tab "Connected to" and "Probing for" cells (#206).
+export const TARGET = "src/lib/deviceSsids.ts";
+export const TESTS = "src/lib/deviceSsids.test.ts";
+export const MUTATIONS = [
+  ["more-count-off", "more: all.length - 1,", "more: all.length,",
+   "probing shows the newest SSID and how many more"],
+  ["first-not-newest", "first: all[0],", "first: all[all.length - 1],",
+   "probing shows the newest SSID and how many more"],
+  ["null-assoc-renders", "  if (!d.assoc_bssid) return null;\n", "",
+   "no association reads as none"],
+  ["unknown-ssid-null", 'ssid: d.assoc_ssid ?? "",', "ssid: d.assoc_ssid as string,",
+   "association with an unknown SSID keeps the BSSID"],
+  ["empty-probes-shown", "  if (all.length === 0) return null;\n", "",
+   "no probes reads as none"],
+  ["missing-probes-crash", "const all = d.probed_ssids ?? [];", "const all = d.probed_ssids;",
+   "no probes reads as none"],
+  ["link-wrong-tab", 'tab: "aps", q: bssid', 'tab: "devices", q: bssid',
+   "the AP link opens the APs tab searched to that BSSID"],
+  ["link-drops-query", 'tab: "aps", q: bssid', 'tab: "aps", q: ""',
+   "the AP link opens the APs tab searched to that BSSID"],
+];

@@ -81,7 +81,16 @@ export interface Device {
   max_rssi: number | null;
   frames: number;
   is_random: number;
-  last_ssid: string | null;
+  /** Retired by the sensor (#206). Kept optional only for Battlespace (out of v1 scope). */
+  last_ssid?: string | null;
+  /** The AP this device is connected to, from data frames (#206); null once expired. */
+  assoc_bssid: string | null;
+  assoc_seen: number | null;
+  /** That AP's SSID, resolved when read; null when unknown or hidden. */
+  assoc_ssid: string | null;
+  /** Networks it probes for, newest first (at most 8). */
+  last_probed_ssid: string | null;
+  probed_ssids: string[];
   /** Derived by the sensor (#205): "ap" rows appear only when asked for. */
   role: "client" | "ap" | "both";
   /** ToDS data frames this MAC sent: client evidence for an AP. */

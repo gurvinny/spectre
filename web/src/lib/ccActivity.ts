@@ -92,7 +92,7 @@ export function recentActivity(i: {
       ts: d.first_seen,
       kind: "device",
       title: "New device",
-      detail: joined([d.mac, d.last_ssid ? `probing ${d.last_ssid}` : null,
+      detail: joined([d.mac, d.last_probed_ssid ? `probing ${d.last_probed_ssid}` : null,
         d.last_rssi != null ? `${d.last_rssi} dBm` : null]),
     });
   }

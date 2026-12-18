@@ -2,6 +2,8 @@
 export const TARGET = "src/lib/settingsSections.ts";
 export const TESTS = "src/lib/settingsSections.test.ts";
 export const MUTATIONS = [
+  ["assoc-expiry-not-editable", '"client_evidence_min_frames", "assoc_expiry_seconds"],', '"client_evidence_min_frames"],',
+   "every sensor setting belongs to exactly one section"],
   ["hash-kept", '  const id = (hash ?? "").replace(/^#/, "").trim().toLowerCase();', '  const id = (hash ?? "").trim().toLowerCase();',
    "a hash selects its section, case and whitespace ignored"],
   ["case-sensitive", '  const id = (hash ?? "").replace(/^#/, "").trim().toLowerCase();', '  const id = (hash ?? "").replace(/^#/, "").trim();',

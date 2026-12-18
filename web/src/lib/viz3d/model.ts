@@ -200,7 +200,7 @@ export function buildBattlespaceModel(
       rssi,
       lastSeen,
       assocBssid,
-      ssid: d.last_ssid,
+      ssid: d.last_ssid ?? null,
       frames: d.frames,
       random: !!d.is_random,
       rssiSpread,

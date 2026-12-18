@@ -413,3 +413,43 @@ test.describe("device roles layout (#205)", () => {
     await expect(done).toBeInViewport();
   });
 });
+
+test.describe("device association (#206)", () => {
+  test("device shows Connected to and Probing for", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const aps = new Set((await apiRows(page, "/api/access-points")).map((a) => String(a.bssid)));
+    let devs: Record<string, unknown>[] = [];
+    await expect.poll(async () => {
+      devs = await apiRows(page, "/api/devices?scope=all&limit=2000");
+      return devs.some((d) => aps.has(String(d.assoc_bssid))) && devs.some((d) => (d.probed_ssids as string[]).length > 0);
+    }, { timeout: 30_000 }).toBe(true);
+    const linked = devs.find((d) => aps.has(String(d.assoc_bssid)))!;
+    const bssid = String(linked.assoc_bssid);
+    const prober = devs.find((d) => (d.probed_ssids as string[]).length > 0)!;
+    const probed = prober.probed_ssids as string[];
+
+    await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(String(prober.mac))}`);
+    const probeCell = page.locator("table.data-table:visible tbody tr").first().locator("td").nth(3);
+    await expect(probeCell).toContainText(probed[0]);
+    if (probed.length > 1) await expect(probeCell).toContainText(`+${probed.length - 1}`);
+    await expect(probeCell.locator("[title]")).toHaveAttribute("title", probed.join(", "));
+
+    await page.goto(`/inventory?tab=devices&scope=all&q=${encodeURIComponent(String(linked.mac))}`);
+    const link = page.locator("table.data-table:visible tbody tr").first().locator("td").nth(2).getByRole("link");
+    await expect(link).toContainText(bssid);
+    await link.click();
+    await expect(page).toHaveURL(/\/inventory\?q=/);
+    expect(new URL(page.url()).searchParams.get("q")).toBe(bssid);
+    expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
+    await expect.poll(async () => column(page, 1)).toContain(bssid);
+  });
+
+  test("no Last SSID column", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/inventory?tab=devices&scope=all");
+    const head = page.locator("table.data-table:visible thead");
+    await expect(head).toContainText("Connected to");
+    await expect(head).toContainText("Probing for");
+    await expect(head).not.toContainText("Last SSID");
+  });
+});

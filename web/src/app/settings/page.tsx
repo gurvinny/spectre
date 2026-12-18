@@ -140,6 +140,7 @@ export default function SettingsPage() {
                   <Num label="AP active window" unit="s" k="ap_active_seconds" v={NUM(draft.ap_active_seconds)} set={set} />
                   <Num label="AP retention" unit="h" k="ap_retention_hours" v={NUM(draft.ap_retention_hours)} set={set} />
                   <Num label="AP client evidence" unit="frames" hint="data frames before an AP also counts as a client" k="client_evidence_min_frames" v={NUM(draft.client_evidence_min_frames)} set={set} />
+                  <Num label="Association expiry" unit="s" hint='drop "connected to" after no data for' k="assoc_expiry_seconds" v={NUM(draft.assoc_expiry_seconds)} set={set} />
                 </Rows>
               </Panel>
             )}

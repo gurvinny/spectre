@@ -35,6 +35,7 @@ function baseInputs() {
       frames: 20,
       is_random: 0,
       last_ssid: "ExampleNet", role: "client", client_frames: 0,
+      assoc_bssid: null, assoc_seen: null, assoc_ssid: null, last_probed_ssid: null, probed_ssids: [],
     },
   ];
   const frames: Frame[] = Array.from({ length: 6 }, (_, i) => ({
