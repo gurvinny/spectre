@@ -473,7 +473,7 @@ All routes are under `/api` and require an authenticated session cookie, except 
 | `POST` | `/api/setup` · `/api/login` · `/api/logout` · `/api/password` | Session lifecycle |
 | `GET` | `/api/overview` | Sensor liveness, counters, headline stats |
 | `GET` | `/api/frames` | Rolling raw-frame window |
-| `GET` | `/api/devices` · `/api/access-points` | Inventory, filtered and sorted in SQL before `limit`: `scope=active\|archived\|all`, `q` (text or a list of MACs), `band=all\|2.4\|5`, `sort=recent\|rssi_desc\|rssi_asc` (`beacons` on APs). Devices: `muted=1`, `role=clients\|client\|ap\|both\|all` (default `clients`, which leaves out pure access points). APs: `trusted=1`. Responses carry `capped` and, for 2+ MACs, `coverage` |
+| `GET` | `/api/devices` · `/api/access-points` | Inventory, filtered and sorted in SQL before `limit`: `scope=active\|archived\|all`, `q` (text or a list of MACs), `band=all\|2.4\|5`, `sort=recent\|rssi_desc\|rssi_asc` (`beacons` on APs). Devices: `muted=1`, `role=clients\|client\|ap\|both\|all` (default `clients`, which leaves out pure access points). APs: `trusted=1` (beacon-confirmed APs only), `inferred=show\|hide` (default `show`; `hide` leaves out APs heard only through client data). Responses carry `capped` and, for 2+ MACs, `coverage` |
 | `GET` | `/api/threats` · `/api/threats/{id}` · `/api/summaries` · `/api/channels` | Detections (one by id), periodic rollups, channel use |
 | `GET` | `/api/search?q=` | Global FTS5 search across devices, APs and threats |
 | `GET` `PUT` | `/api/settings` | Live configuration |
