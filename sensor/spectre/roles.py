@@ -38,6 +38,12 @@ ASSOC_EXPIRY_DEFAULT = 300.0
 # Probed SSIDs kept per device, newest first.
 PROBED_CAP = 8
 
+# An AP heard only through client data (#207) is inferred once this many gated
+# data frames name its BSSID within this many seconds (settings
+# inferred_ap_min_frames, inferred_ap_window_seconds).
+INFERRED_MIN_DEFAULT = 5
+INFERRED_WINDOW_DEFAULT = 60.0
+
 TO_DS = 0x01
 FROM_DS = 0x02
 _DS_BITS = TO_DS | FROM_DS
@@ -94,6 +100,27 @@ def association(ev: Event) -> Optional[tuple[str, str]]:
     if is_group(client):
         return None
     return client, ev.bssid
+
+
+def inferred_min(value: Any) -> int:
+    """Frames that make an inferred AP, from a raw setting. Anything but a
+    positive whole number reads as the default, so a cleared field never lets
+    one forged frame create an AP."""
+    try:
+        v = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return INFERRED_MIN_DEFAULT
+    return v if v >= 1 else INFERRED_MIN_DEFAULT
+
+
+def inferred_window(value: Any) -> float:
+    """The inferred-AP counting window in seconds, from a raw setting. Anything
+    but a finite positive number reads as the default."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return INFERRED_WINDOW_DEFAULT
+    return v if math.isfinite(v) and v > 0 else INFERRED_WINDOW_DEFAULT
 
 
 def assoc_expiry(value: Any) -> float:

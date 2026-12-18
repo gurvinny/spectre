@@ -4,8 +4,10 @@ import unittest
 
 from _support import frame
 
-from spectre.roles import (ASSOC_EXPIRY_DEFAULT, CLIENT_MIN_DEFAULT, assoc_expiry, association,
-                           client_min, device_role, is_client_frame, is_group)
+from spectre.roles import (ASSOC_EXPIRY_DEFAULT, CLIENT_MIN_DEFAULT, INFERRED_MIN_DEFAULT,
+                           INFERRED_WINDOW_DEFAULT, assoc_expiry, association, client_min,
+                           device_role, inferred_min, inferred_window, is_client_frame,
+                           is_group)
 
 AP = "00:00:5E:00:53:01"
 DEV = "00:00:5E:00:53:10"
@@ -77,6 +79,17 @@ class TestRoles(unittest.TestCase):
         for bad in (None, "", "x", [], {}, -1, float("nan"), float("inf"), "inf"):
             self.assertEqual(assoc_expiry(bad), ASSOC_EXPIRY_DEFAULT, repr(bad))
         self.assertEqual(ASSOC_EXPIRY_DEFAULT, 300.0)
+
+    def test_inferred_settings_read_bad_as_default(self):
+        """Inferred-AP settings (#207): a bad value never makes one frame an AP."""
+        self.assertEqual(inferred_min(3), 3)
+        self.assertEqual(inferred_min("7"), 7)
+        self.assertEqual(inferred_window(30), 30.0)
+        self.assertEqual(inferred_window("0.5"), 0.5)
+        for bad in (None, "", "x", [], 0, -1, float("nan"), float("inf")):
+            self.assertEqual(inferred_min(bad), INFERRED_MIN_DEFAULT, repr(bad))
+            self.assertEqual(inferred_window(bad), INFERRED_WINDOW_DEFAULT, repr(bad))
+        self.assertEqual((INFERRED_MIN_DEFAULT, INFERRED_WINDOW_DEFAULT), (5, 60.0))
 
 
 if __name__ == "__main__":

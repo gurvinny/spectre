@@ -21,13 +21,14 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections import deque
+from collections import OrderedDict, deque
 from typing import Optional
 
 from .config import Config
 from .detect import Engine, SlidingWindow
 from .models import Event, Threat, now
-from .roles import PROBED_CAP, association, client_min as _client_min, device_role, is_client_frame
+from .roles import (PROBED_CAP, association, client_min as _client_min, device_role,
+                    inferred_min, inferred_window, is_client_frame)
 from .store import Store
 from .wazuh import WazuhForwarder
 
@@ -39,6 +40,7 @@ SUBSCRIBER_QUEUE_CAP = 50
 MALFORMED_WARN_S = 60.0   # at most one dropped-lifecycle-line warning per board per minute
 BAD_LINE_ROW_S = 10.0     # at most one stored bad_line row per board per 10 s; the rest are counted
 BAD_LINE_MAX_BYTES = 2048 # bytes of a bad line kept as hex; longer lines are cut
+AP_CANDIDATE_CAP = 4096   # BSSIDs counted toward an inferred AP; past it the oldest go
 
 
 def _is_random_mac(mac: Optional[str]) -> bool:
@@ -71,6 +73,9 @@ class Pipeline:
         self._dirty_devices: set[str] = set()
         self._dirty_aps: set[str] = set()
         self._known_bssids: set[str] = set()
+        # BSSID -> recent gated data-frame times, for APs never heard beaconing
+        # (#207). Insertion-ordered, so a forged-BSSID flood drops the oldest.
+        self._ap_candidates: OrderedDict[str, deque[float]] = OrderedDict()
 
         # counters / rates
         self.total_frames = 0
@@ -206,7 +211,10 @@ class Pipeline:
                     "bssid": ev.bssid, "ssid": ev.ssid, "band": ev.band,
                     "channels": set(), "first_seen": ev.received_at,
                     "last_seen": ev.received_at, "last_rssi": ev.rssi,
-                    "beacons": 0, "is_known": 0}
+                    "beacons": 0, "is_known": 0, "observed_via": "beacon"}
+            # A beacon confirms an inferred AP in place (same first_seen).
+            ap["observed_via"] = "beacon"
+            self._ap_candidates.pop(ev.bssid, None)
             ap["last_seen"] = ev.received_at
             ap["last_rssi"] = ev.rssi if ev.rssi is not None else ap["last_rssi"]
             ap["band"] = ev.band
@@ -257,6 +265,45 @@ class Pipeline:
             if ev.band:
                 d["bands"].add(ev.band)
             self._dirty_devices.add(client)
+
+        # An AP heard only through client data (#207), behind the same gate.
+        if a is not None:
+            self._infer_ap(ev, a[1])
+
+    def _infer_ap(self, ev: Event, bssid: str) -> None:
+        """Count a gated data frame toward *bssid*. A BSSID never heard beaconing
+        becomes an inferred AP once enough frames name it within the window; an
+        inferred AP is kept fresh by data until a beacon confirms it."""
+        # The AP's own signal only when it sent the frame (FromDS).
+        rssi = ev.rssi if ev.src == bssid else None
+        ap = self._aps.get(bssid)
+        if ap is not None:
+            if ap["observed_via"] == "data":
+                ap["last_seen"] = max(ap["last_seen"], ev.received_at)
+                if rssi is not None:
+                    ap["last_rssi"] = rssi
+                if ev.ch is not None:
+                    ap["channels"].add(ev.ch)
+                self._dirty_aps.add(bssid)
+            return
+        times = self._ap_candidates.get(bssid)
+        if times is None:
+            if len(self._ap_candidates) >= AP_CANDIDATE_CAP:
+                self._ap_candidates.popitem(last=False)
+            times = self._ap_candidates[bssid] = deque()
+        times.append(ev.received_at)
+        window = inferred_window(self.cfg("inferred_ap_window_seconds"))
+        while ev.received_at - times[0] > window:
+            times.popleft()
+        if len(times) < inferred_min(self.cfg("inferred_ap_min_frames")):
+            return
+        del self._ap_candidates[bssid]
+        self._aps[bssid] = {
+            "bssid": bssid, "ssid": "", "band": ev.band,
+            "channels": set() if ev.ch is None else {ev.ch},
+            "first_seen": ev.received_at, "last_seen": ev.received_at,
+            "last_rssi": rssi, "beacons": 0, "is_known": 0, "observed_via": "data"}
+        self._dirty_aps.add(bssid)
 
     def _device(self, mac: str, ev: Event, rssi: Optional[int]) -> dict:
         """The in-memory device row for *mac*, created on first sight."""
@@ -467,10 +514,17 @@ class Pipeline:
                     if cut - d["last_seen"] > dev_purge and m.upper() not in muted]:
             self._devices.pop(mac, None)
         for bssid in [b for b, a in self._aps.items()
-                      if cut - a["last_seen"] > ap_purge and b.upper() not in self._known_bssids]:
+                      if cut - a["last_seen"] > ap_purge and not self._trusted(b, a)]:
             self._aps.pop(bssid, None)
+        window = inferred_window(self.cfg("inferred_ap_window_seconds"))
+        for bssid in [b for b, ts in self._ap_candidates.items() if cut - ts[-1] > window]:
+            del self._ap_candidates[bssid]
         if report["devices_purged"] or report["aps_purged"]:
             log.info("inventory prune %s", report)
+
+    def _trusted(self, bssid: str, ap: dict) -> bool:
+        """The store's trust rule: allowlisted and confirmed by a beacon (#207)."""
+        return ap["observed_via"] == "beacon" and bssid.upper() in self._known_bssids
 
     # ── derived views for the API ─────────────────────────────────────
     def fps(self) -> float:
@@ -545,7 +599,8 @@ class Pipeline:
             "total_frames": self.total_frames,
             "devices": self.device_count(),
             "access_points": len(self._aps),
-            "known_aps": sum(1 for a in self._aps.values() if a["is_known"]),
+            "known_aps": sum(1 for b, a in self._aps.items() if self._trusted(b, a)),
+            "inferred_aps": sum(1 for a in self._aps.values() if a["observed_via"] == "data"),
             "threats_last_hour": self.store.count_threats_since(t - 3600),
             "sensors": sorted(sensors, key=lambda x: x["band"]),
             "band_breakdown": bands,

@@ -371,6 +371,217 @@ class TestAssociation(PipelineCase):
                          (AP, "ExampleNet", ["Cafe"]))
 
 
+
+B = "00:00:5E:00:53:0B"
+C = "00:00:5E:00:53:0C"
+D = "00:00:5E:00:53:0D"
+
+
+class TestInferredAps(PipelineCase):
+    """A BSSID heard only through client data frames becomes an inferred AP (#207)."""
+
+    def ingest(self, t, **fields):
+        self.pipe.ingest(frame(t, **fields))
+
+    def tods(self, t, bssid=B, src=DEV, **kw):
+        self.ingest(t, type="DATA", src=src, dst=bssid, bssid=bssid, fl=0x01, **kw)
+
+    def aps(self):
+        self.pipe._flush_inventory()
+        return {a["bssid"]: a for a in self.store.list_aps()}
+
+    def test_n_tods_frames_create_inferred_ap(self):
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i, ch=6, rssi=-70)
+        b = self.aps()[B]
+        self.assertEqual((b["observed_via"], b["ssid"], b["beacons"], b["channels"],
+                          b["first_seen"], b["last_seen"]),
+                         ("data", "", 0, "6", t + 4, t + 4))
+        # A ToDS frame is the client's signal, not the AP's.
+        self.assertIsNone(b["last_rssi"])
+        self.assertNotIn(B, self.pipe._ap_candidates)
+
+    def test_fewer_than_n_create_nothing(self):
+        t = time.time()
+        for i in range(4):
+            self.tods(t + i)
+        self.assertNotIn(B, self.aps())
+
+    def test_min_follows_setting(self):
+        self.cfg.set("inferred_ap_min_frames", 3)
+        t = time.time()
+        for i in range(2):
+            self.tods(t + i)
+        self.assertNotIn(B, self.aps())
+        self.tods(t + 2)
+        self.assertIn(B, self.aps())
+
+    def test_frames_outside_window_create_nothing(self):
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i * 30)
+        self.assertNotIn(B, self.aps())
+        # Three more complete five inside the window (t+90 .. t+123).
+        for dt in (121, 122, 123):
+            self.tods(t + dt)
+        self.assertIn(B, self.aps())
+
+    def test_window_follows_setting(self):
+        self.cfg.set("inferred_ap_window_seconds", 200)
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i * 30)
+        self.assertIn(B, self.aps())
+
+    def test_bad_settings_read_as_defaults(self):
+        t = time.time()
+        # Four frames: a bad minimum read as 1 (or 0) would infer B.
+        for bad in (None, "x", 0, -1):
+            self.cfg.set("inferred_ap_min_frames", bad)
+            self.cfg.set("inferred_ap_window_seconds", bad)
+            self.tods(t)
+        self.assertNotIn(B, self.aps())
+
+    def test_fromds_counts_and_gives_rssi(self):
+        t = time.time()
+        for i in range(5):
+            self.ingest(t + i, type="DATA", src=B, dst=DEV, bssid=B, fl=0x02, rssi=-44)
+        b = self.aps()[B]
+        self.assertEqual((b["observed_via"], b["last_rssi"]), ("data", -44))
+
+    def test_data_refreshes_inferred_ap_only(self):
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i, ch=6)
+        self.ingest(t + 10, type="DATA", src=B, dst=DEV, bssid=B, fl=0x02, rssi=-50, ch=11)
+        b = self.aps()[B]
+        self.assertEqual((b["last_seen"], b["last_rssi"], b["channels"]), (t + 10, -50, "6,11"))
+        # A beaconed AP is refreshed by its beacons, not by data.
+        self.ingest(t, type="BEACON", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP,
+                    ssid="ExampleNet", ch=1, rssi=-40)
+        self.ingest(t + 20, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02, rssi=-80, ch=1)
+        a = self.aps()[AP]
+        self.assertEqual((a["last_seen"], a["last_rssi"]), (t, -40))
+
+    def test_beacon_upgrades_in_place(self):
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i)
+        self.ingest(t + 30, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
+                    ssid="Hidden", ch=6, rssi=-40)
+        b = self.aps()[B]
+        self.assertEqual((b["observed_via"], b["ssid"], b["first_seen"], b["beacons"]),
+                         ("beacon", "Hidden", t + 4, 1))
+
+    def test_beacon_drops_candidate(self):
+        t = time.time()
+        for i in range(3):
+            self.tods(t + i)
+        self.ingest(t + 3, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
+                    ssid="Net", ch=6)
+        self.assertNotIn(B, self.pipe._ap_candidates)
+        self.assertEqual(self.aps()[B]["observed_via"], "beacon")
+
+    def test_mgmt_frames_never_infer(self):
+        t = time.time()
+        for kind in ("DEAUTH", "DISASSOC", "AUTH"):
+            for i in range(20):
+                self.ingest(t + i, type=kind, src=DEV, dst=C, bssid=C, fl=0x01)
+        self.assertNotIn(C, self.aps())
+        self.assertEqual(self.pipe._ap_candidates, {})
+
+    def test_group_and_wds_ignored(self):
+        t = time.time()
+        for i in range(10):
+            self.ingest(t + i, type="DATA", src=D, dst="01:00:5E:00:00:FB", bssid=D,
+                        fl=0x02)
+            self.ingest(t + i, type="DATA", src=DEV, dst=D, bssid=D, fl=0x03)
+        self.assertNotIn(D, self.aps())
+
+    def test_candidate_flood_is_bounded(self):
+        from spectre.pipeline import AP_CANDIDATE_CAP
+        self.assertEqual(AP_CANDIDATE_CAP, 4096)
+        t = time.time()
+        for i in range(5000):
+            bssid = "02:00:00:00:%02X:%02X" % (i >> 8, i & 0xFF)
+            self.tods(t + i * 0.001, bssid=bssid)
+        self.assertEqual(len(self.pipe._ap_candidates), AP_CANDIDATE_CAP)
+        # The oldest were dropped, the newest kept.
+        self.assertNotIn("02:00:00:00:00:00", self.pipe._ap_candidates)
+        self.assertIn("02:00:00:00:13:87", self.pipe._ap_candidates)
+        self.assertEqual(self.aps(), {})
+
+    def test_inferred_ap_leaves_device_list(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=B, dst=DEV, bssid=B, fl=0x02)
+        self.pipe._flush_inventory()
+        self.assertIn(B, {d["mac"] for d in self.store.list_devices()})
+        for i in range(5):
+            self.tods(t + 1 + i)
+        self.pipe._flush_inventory()
+        self.assertNotIn(B, {d["mac"] for d in self.store.list_devices()})
+        self.assertEqual(self.pipe.device_count(), 1)
+
+    def test_known_aps_count_skips_inferred(self):
+        self.store.add_known_network("X", B, None)
+        self.pipe.refresh_known_networks()
+        t = time.time()
+        for i in range(5):
+            self.tods(t + i)
+        ov = self.pipe.overview()
+        self.assertEqual((ov["access_points"], ov["known_aps"], ov["inferred_aps"]),
+                         (1, 0, 1))
+        self.ingest(t + 6, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
+                    ssid="X", ch=6)
+        ov = self.pipe.overview()
+        self.assertEqual((ov["known_aps"], ov["inferred_aps"]), (1, 0))
+
+    def test_known_aps_count_is_live(self):
+        """Trusting a quiet AP counts at once, as the store reads it (#207)."""
+        t = time.time()
+        self.ingest(t, type="BEACON", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP,
+                    ssid="ExampleNet", ch=1)
+        self.assertEqual(self.pipe.overview()["known_aps"], 0)
+        self.store.add_known_network("ExampleNet", AP, None)
+        self.pipe.refresh_known_networks()
+        self.assertEqual(self.pipe.overview()["known_aps"], 1)
+
+    def test_candidates_pruned(self):
+        t = time.time()
+        self.tods(t - 120)
+        self.tods(t - 119, bssid=C)
+        self.tods(t, bssid=D)
+        self.pipe._prune_inventory()
+        self.assertEqual(set(self.pipe._ap_candidates), {D})
+
+    def test_prune_maps_match_db_for_inferred_known(self):
+        old = time.time() - 10 * 86400
+        for i in range(5):
+            self.tods(old + i)
+        self.ingest(old, type="BEACON", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP,
+                    ssid="ExampleNet", ch=1)
+        self.store.add_known_network("X", B, None)
+        self.store.add_known_network("Y", AP, None)
+        self.pipe.refresh_known_networks()
+        self.pipe._flush_inventory()
+        self.pipe._prune_inventory()
+        self.assertEqual(set(self.pipe._aps), {AP})
+        self.assertEqual({a["bssid"] for a in self.store.list_aps()}, {AP})
+
+    def test_restart_keeps_beaconed_ap(self):
+        t = time.time()
+        self.ingest(t, type="BEACON", src=B, dst="FF:FF:FF:FF:FF:FF", bssid=B,
+                    ssid="ExampleNet", ch=6)
+        self.pipe._flush_inventory()
+        # A fresh pipeline over the same DB hears B only through data.
+        self.pipe = Pipeline(self.store, self.cfg)
+        for i in range(5):
+            self.tods(t + 10 + i)
+        b = self.aps()[B]
+        self.assertEqual((b["observed_via"], b["ssid"]), ("beacon", "ExampleNet"))
+
+
 class TestThreats(PipelineCase):
 
     @staticmethod
