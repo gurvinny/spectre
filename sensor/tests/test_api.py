@@ -352,6 +352,18 @@ class TestData(ApiCase):
         self.assertEqual([x["rule"] for x in self.client.get("/api/threats").json()
                           ["threats"]], ["deauth_flood"])
 
+    def test_inferred_settings_apply_on_save(self):
+        # The pipeline caches these between prune ticks; a save must not wait 5 min.
+        self.client.put("/api/settings", json={"inferred_ap_min_frames": 3,
+                                               "inferred_ap_window_seconds": 200})
+        t = time.time()
+        for i in range(3):
+            self.pipe.ingest(frame(t + i * 70, type="DATA", src=AP, dst=ROGUE,
+                                   bssid=ROGUE, fl=0x01))
+        self.pipe._flush_inventory()
+        aps = self.client.get("/api/access-points?scope=all").json()["access_points"]
+        self.assertEqual([(a["bssid"], a["observed_via"]) for a in aps], [(ROGUE, "data")])
+
     def test_known_network_add_arms_evil_twin_and_delete_disarms(self):
         self.assertEqual(self.client.post("/api/known-networks", json={}).status_code, 400)
         r = self.client.post("/api/known-networks",

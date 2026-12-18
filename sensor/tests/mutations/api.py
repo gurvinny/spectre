@@ -194,6 +194,10 @@ MUTATIONS = [
      'inferred: Literal["show", "hide"] = "show",\n                      user',
      'inferred: str = "show",\n                      user',
      "test_aps_inferred_filter"),
+    ("settings-save-keeps-stale-inferred",
+     "            config.set(key, value)\n        pipeline.refresh_inferred_settings()\n",
+     "            config.set(key, value)\n",
+     "test_inferred_settings_apply_on_save"),
 ]
 
 SURVIVORS = {}

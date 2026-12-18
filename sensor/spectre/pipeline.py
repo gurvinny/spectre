@@ -40,7 +40,7 @@ SUBSCRIBER_QUEUE_CAP = 50
 MALFORMED_WARN_S = 60.0   # at most one dropped-lifecycle-line warning per board per minute
 BAD_LINE_ROW_S = 10.0     # at most one stored bad_line row per board per 10 s; the rest are counted
 BAD_LINE_MAX_BYTES = 2048 # bytes of a bad line kept as hex; longer lines are cut
-AP_CANDIDATE_CAP = 4096   # BSSIDs counted toward an inferred AP; past it the oldest go
+AP_CANDIDATE_CAP = 4096   # BSSIDs counted toward an inferred AP; past it the least recently heard go
 
 
 def _is_random_mac(mac: Optional[str]) -> bool:
@@ -74,7 +74,8 @@ class Pipeline:
         self._dirty_aps: set[str] = set()
         self._known_bssids: set[str] = set()
         # BSSID -> recent gated data-frame times, for APs never heard beaconing
-        # (#207). Insertion-ordered, so a forged-BSSID flood drops the oldest.
+        # (#207). Least recently heard first: a forged-BSSID flood drops the
+        # stalest candidates before one that was just heard again.
         self._ap_candidates: OrderedDict[str, deque[float]] = OrderedDict()
 
         # counters / rates
@@ -104,6 +105,7 @@ class Pipeline:
         self.prune_seconds = 300.0
         self.refresh_known_networks()
         self.refresh_muted_devices()
+        self.refresh_inferred_settings()
         self.restore_ap_info()
 
     # ── known networks (evil-twin allowlist) ──────────────────────────
@@ -118,7 +120,15 @@ class Pipeline:
         macs = self.cfg("muted_devices", []) or []
         self.engine.set_muted_devices([str(m) for m in macs])
 
+    def refresh_inferred_settings(self) -> None:
+        """Read the inferred-AP minimum and window (#207). Config reads hit
+        SQLite, so candidate frames use these copies: refreshed at start, on
+        each prune tick and when settings are saved through the API."""
+        self._inferred_min = inferred_min(self.cfg("inferred_ap_min_frames"))
+        self._inferred_window = inferred_window(self.cfg("inferred_ap_window_seconds"))
+
     # ── AP parameters across a restart ────────────────────────────────
+
     def restore_ap_info(self) -> None:
         """Seed detection with each AP's newest stored ap_info. A board sends it on
         first sighting after its own boot, then periodically, so a sensor-only
@@ -291,11 +301,12 @@ class Pipeline:
             if len(self._ap_candidates) >= AP_CANDIDATE_CAP:
                 self._ap_candidates.popitem(last=False)
             times = self._ap_candidates[bssid] = deque()
+        else:
+            self._ap_candidates.move_to_end(bssid)
         times.append(ev.received_at)
-        window = inferred_window(self.cfg("inferred_ap_window_seconds"))
-        while ev.received_at - times[0] > window:
+        while ev.received_at - times[0] > self._inferred_window:
             times.popleft()
-        if len(times) < inferred_min(self.cfg("inferred_ap_min_frames")):
+        if len(times) < self._inferred_min:
             return
         del self._ap_candidates[bssid]
         # After a restart the map is empty but the store may know this AP: seed
@@ -528,7 +539,8 @@ class Pipeline:
         for bssid in [b for b, a in self._aps.items()
                       if cut - a["last_seen"] > ap_purge and not self._trusted(b, a)]:
             self._aps.pop(bssid, None)
-        window = inferred_window(self.cfg("inferred_ap_window_seconds"))
+        self.refresh_inferred_settings()
+        window = self._inferred_window
         for bssid in [b for b, ts in self._ap_candidates.items() if cut - ts[-1] > window]:
             del self._ap_candidates[bssid]
         if report["devices_purged"] or report["aps_purged"]:

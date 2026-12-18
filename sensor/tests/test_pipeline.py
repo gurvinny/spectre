@@ -377,6 +377,11 @@ C = "00:00:5E:00:53:0C"
 D = "00:00:5E:00:53:0D"
 
 
+def flood_bssid(i: int) -> str:
+    """A distinct locally administered BSSID per *i* (a forged-BSSID flood)."""
+    return "02:00:00:00:%02X:%02X" % (i >> 8, i & 0xFF)
+
+
 class TestInferredAps(PipelineCase):
     """A BSSID heard only through client data frames becomes an inferred AP (#207)."""
 
@@ -410,6 +415,7 @@ class TestInferredAps(PipelineCase):
 
     def test_min_follows_setting(self):
         self.cfg.set("inferred_ap_min_frames", 3)
+        self.pipe.refresh_inferred_settings()
         t = time.time()
         for i in range(2):
             self.tods(t + i)
@@ -429,6 +435,7 @@ class TestInferredAps(PipelineCase):
 
     def test_window_follows_setting(self):
         self.cfg.set("inferred_ap_window_seconds", 200)
+        self.pipe.refresh_inferred_settings()
         t = time.time()
         for i in range(5):
             self.tods(t + i * 30)
@@ -440,8 +447,30 @@ class TestInferredAps(PipelineCase):
         for bad in (None, "x", 0, -1):
             self.cfg.set("inferred_ap_min_frames", bad)
             self.cfg.set("inferred_ap_window_seconds", bad)
+            self.pipe.refresh_inferred_settings()
             self.tods(t)
         self.assertNotIn(B, self.aps())
+
+    def test_settings_not_read_per_frame(self):
+        # Config reads hit SQLite; a forged flood must not pay that per frame.
+        reads = []
+        real = self.pipe.cfg
+        self.pipe.cfg = lambda key, default=None: (reads.append(key), real(key, default))[1]
+        t = time.time()
+        for i in range(4):
+            self.tods(t + i)
+            self.tods(t + i, bssid=flood_bssid(i))
+        self.assertEqual([k for k in reads if k.startswith("inferred_ap_")], [])
+
+    def test_prune_tick_rereads_the_settings(self):
+        self.cfg.set("inferred_ap_min_frames", 3)
+        t = time.time()
+        for i in range(3):
+            self.tods(t + i)
+        self.assertNotIn(B, self.aps())          # read at the last tick: still 5
+        self.pipe._prune_inventory()
+        self.tods(t + 3)                         # four frames, minimum now 3
+        self.assertIn(B, self.aps())
 
     def test_fromds_counts_and_gives_rssi(self):
         t = time.time()
@@ -503,14 +532,30 @@ class TestInferredAps(PipelineCase):
         from spectre.pipeline import AP_CANDIDATE_CAP
         self.assertEqual(AP_CANDIDATE_CAP, 4096)
         t = time.time()
+        # Four frames each: one short of the minimum, so a flood that is counted
+        # right infers nothing, and each BSSID's count survives its own hits.
         for i in range(5000):
-            bssid = "02:00:00:00:%02X:%02X" % (i >> 8, i & 0xFF)
-            self.tods(t + i * 0.001, bssid=bssid)
+            for k in range(4):
+                self.tods(t + i * 0.001 + k * 0.0001, bssid=flood_bssid(i))
         self.assertEqual(len(self.pipe._ap_candidates), AP_CANDIDATE_CAP)
         # The oldest were dropped, the newest kept.
-        self.assertNotIn("02:00:00:00:00:00", self.pipe._ap_candidates)
-        self.assertIn("02:00:00:00:13:87", self.pipe._ap_candidates)
+        self.assertFalse(flood_bssid(0) in self.pipe._ap_candidates, "oldest kept")
+        self.assertEqual(len(self.pipe._ap_candidates[flood_bssid(4999)]), 4)
         self.assertEqual(self.aps(), {})
+
+    def test_flood_keeps_a_candidate_that_is_still_heard(self):
+        from spectre.pipeline import AP_CANDIDATE_CAP
+        t = time.time()
+        self.tods(t)                                   # B arrives first
+        for i in range(AP_CANDIDATE_CAP - 1):          # the map is now full
+            self.tods(t + 0.5 + i * 0.0001, bssid=flood_bssid(i))
+        for k in range(3):                             # B is heard again
+            self.tods(t + 1 + k)
+        # The next new BSSID evicts the least recently heard, not B.
+        self.tods(t + 4, bssid=flood_bssid(AP_CANDIDATE_CAP))
+        self.assertFalse(flood_bssid(0) in self.pipe._ap_candidates, "B evicted, not the LRU")
+        self.tods(t + 5)                               # B's fifth frame
+        self.assertEqual(self.aps()[B]["observed_via"], "data")
 
     def test_inferred_ap_leaves_device_list(self):
         t = time.time()

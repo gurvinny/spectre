@@ -353,6 +353,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
     def put_settings(body: dict, user: str = Depends(current_user)) -> dict:
         for key, value in (body or {}).items():
             config.set(key, value)
+        pipeline.refresh_inferred_settings()
         return {"settings": config.snapshot()}
 
     # ── known networks (evil-twin allowlist) ──────────────────────────
