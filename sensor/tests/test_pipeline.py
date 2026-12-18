@@ -171,6 +171,14 @@ class TestDeviceRole(PipelineCase):
         self.tods(t + 1, 2)
         self.assertEqual(self.pipe.device_count(), 1)
 
+    def test_bad_threshold_setting_is_clamped(self):
+        t = time.time()
+        self.beacon(t)
+        for bad in (0, None, "x"):
+            self.cfg.set("client_evidence_min_frames", bad)
+            self.assertEqual(self.pipe.device_count(), 0, repr(bad))
+            self.assertEqual(self.pipe.build_summary()["devices"], 0, repr(bad))
+
     def test_scan_probes_never_make_both(self):
         t = time.time()
         self.beacon(t)

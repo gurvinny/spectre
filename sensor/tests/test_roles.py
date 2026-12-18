@@ -3,7 +3,7 @@ import unittest
 
 from _support import frame
 
-from spectre.roles import device_role, is_client_frame, is_group
+from spectre.roles import CLIENT_MIN_DEFAULT, client_min, device_role, is_client_frame, is_group
 
 AP = "00:00:5E:00:53:01"
 DEV = "00:00:5E:00:53:10"
@@ -38,6 +38,17 @@ class TestRoles(unittest.TestCase):
         self.assertFalse(is_group("00:00:5E:00:53:10"))
         # Locally administered (bit 1), not group (bit 0).
         self.assertFalse(is_group("36:00:5E:00:53:13"))
+
+    def test_client_min_clamps_bad_settings(self):
+        # A cleared Settings field arrives as 0; it must not make every AP a client.
+        self.assertEqual(client_min(0), 1)
+        self.assertEqual(client_min(-3), 1)
+        self.assertEqual(client_min(3), 3)
+        self.assertEqual(client_min("4"), 4)
+        self.assertEqual(client_min(2.9), 2)
+        for bad in (None, "", "x", [], {}):
+            self.assertEqual(client_min(bad), CLIENT_MIN_DEFAULT, repr(bad))
+        self.assertEqual(CLIENT_MIN_DEFAULT, 5)
 
 
 if __name__ == "__main__":

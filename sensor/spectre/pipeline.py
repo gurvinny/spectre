@@ -26,7 +26,7 @@ from typing import Optional
 from .config import Config
 from .detect import Engine, SlidingWindow
 from .models import Event, Threat, now
-from .roles import device_role, is_client_frame
+from .roles import client_min as _client_min, device_role, is_client_frame
 from .store import Store
 from .wazuh import WazuhForwarder
 
@@ -461,7 +461,7 @@ class Pipeline:
     def device_count(self) -> int:
         """Client devices in the live map: every role but pure AP, by the same rule
         the store applies in SQL. O(devices); for overview and summary only."""
-        client_min = int(self.cfg("client_evidence_min_frames", 5))
+        client_min = _client_min(self.cfg("client_evidence_min_frames"))
         return sum(1 for mac, d in self._devices.items()
                    if device_role(mac in self._aps or mac.upper() in self._known_bssids,
                                   d.get("client_frames", 0), client_min) != "ap")

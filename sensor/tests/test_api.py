@@ -240,6 +240,18 @@ class TestData(ApiCase):
         cov = self.client.get(f"/api/devices?q={AP} AA:00:00:00:00:01").json()["coverage"]
         self.assertEqual(cov["missing"], [])
 
+    def test_bad_threshold_setting_never_lists_aps_or_fails(self):
+        self._roles_inv()
+        rows = lambda: {d["mac"]: d["role"] for d in  # noqa: E731
+                        self.client.get("/api/devices?role=all").json()["devices"]}
+        self.client.put("/api/settings", json={"client_evidence_min_frames": 0})
+        self.assertEqual(rows()[AP], "ap")
+        self.client.put("/api/settings", json={"client_evidence_min_frames": None})
+        r = self.client.get("/api/devices")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn(AP, [d["mac"] for d in r.json()["devices"]])
+        self.assertEqual(self.client.get("/api/overview").status_code, 200)
+
     def test_bad_params_422(self):
         for path in ("/api/devices?sort=beacons", "/api/devices?sort=bogus",
                      "/api/devices?band=6", "/api/access-points?sort=bogus",

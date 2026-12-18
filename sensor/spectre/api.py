@@ -25,6 +25,7 @@ from .auth import hash_password, new_session_token, verify_password
 from .config import Config
 from .pipeline import Pipeline
 from .query import parse_query
+from .roles import client_min
 from .store import Store
 
 log = logging.getLogger("spectre.api")
@@ -284,7 +285,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         limit = _clamp(limit, 2000)
         flags = ({"muted": config.get("muted_devices", []) or [] if muted else None,
                   "role": role,
-                  "client_min": int(config.get("client_evidence_min_frames", 5))}
+                  "client_min": client_min(config.get("client_evidence_min_frames"))}
                  if kind == "devices" else {"trusted": trusted})
         # band/sort arrive validated (Literal -> 422); the store's ValueError is
         # a programming guard, not an input path.

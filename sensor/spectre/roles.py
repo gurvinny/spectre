@@ -15,13 +15,17 @@ Project: SPECTRE
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from .models import Event
 
 Role = Literal["client", "ap", "both"]
 # Values of the inventory role filter. "clients" (the default) is client + both.
 ROLE_FILTERS = ("clients", "client", "ap", "both", "all")
+
+# ToDS data frames before an AP also counts as a client (setting
+# client_evidence_min_frames). One forged frame must never flip an AP.
+CLIENT_MIN_DEFAULT = 5
 
 TO_DS = 0x01
 FROM_DS = 0x02
@@ -33,6 +37,16 @@ def device_role(ap_evidence: bool, client_frames: int, client_min: int) -> Role:
     if not ap_evidence:
         return "client"
     return "both" if client_frames >= client_min else "ap"
+
+
+def client_min(value: Any) -> int:
+    """The client-evidence threshold from a raw setting. A cleared field (0 or
+    less) is clamped to 1, so it never makes every AP a client; a missing or
+    unreadable one falls back to the default instead of failing every read."""
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return CLIENT_MIN_DEFAULT
 
 
 def is_client_frame(ev: Event) -> bool:

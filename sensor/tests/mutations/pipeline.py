@@ -100,7 +100,7 @@ MUTATIONS = [
      "if device_role(mac in self._aps,",
      "test_known_network_mac_is_ap"),
     ("count-threshold-hardcoded",
-     'client_min = int(self.cfg("client_evidence_min_frames", 5))',
+     'client_min = _client_min(self.cfg("client_evidence_min_frames"))',
      'client_min = 5',
      "test_threshold_follows_setting"),
 ]

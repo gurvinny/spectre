@@ -175,7 +175,7 @@ MUTATIONS = [
      '                  "role": "all",\n',
      "test_devices_default_hides_aps"),
     ("api-threshold-hardcoded",
-     '"client_min": int(config.get("client_evidence_min_frames", 5))}',
+     '"client_min": client_min(config.get("client_evidence_min_frames"))}',
      '"client_min": 5}',
      "test_role_threshold_follows_setting"),
 ]
