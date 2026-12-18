@@ -204,6 +204,27 @@ class TestData(ApiCase):
         row = self.client.get("/api/access-points?scope=all").json()["access_points"][0]
         self.assertEqual(row["is_known"], 1)
 
+    def test_aps_inferred_filter(self):
+        self._inv()
+        now = time.time()
+        b2 = "00:00:5E:00:53:0F"
+        self.store.upsert_aps([{"bssid": b2, "ssid": "", "band": "2.4GHz",
+                                "channels": "6", "first_seen": now, "last_seen": now,
+                                "last_rssi": -60, "beacons": 0, "is_known": 0,
+                                "observed_via": "data"}])
+        get = lambda qs: {a["bssid"]: a["observed_via"] for a in  # noqa: E731
+                          self.client.get(f"/api/access-points?scope=all&{qs}")
+                          .json()["access_points"]}
+        self.assertEqual(get(""), {AP: "beacon", b2: "data"})
+        self.assertEqual(get("inferred=show"), {AP: "beacon", b2: "data"})
+        self.assertEqual(get("inferred=hide"), {AP: "beacon"})
+        self.assertEqual(self.client.get("/api/access-points?inferred=bogus").status_code,
+                         422)
+        # Trusting an inferred AP by hand is accepted but not shown as trusted.
+        r = self.client.post("/api/known-networks", json={"ssid": "X", "bssid": b2})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(get("trusted=1"), {})
+
     def _roles_inv(self, ap_client_frames=0):
         """Device rows for a client and for the AP's own MAC (#205)."""
         self._inv()

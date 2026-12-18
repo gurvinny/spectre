@@ -277,7 +277,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
 
     def _inventory(kind: str, limit: int, scope: str, q: str, band: str,
                    sort: str, *, muted: bool = False, trusted: bool = False,
-                   role: str = "clients") -> dict:
+                   role: str = "clients", inferred: str = "show") -> dict:
         """Search, filter and sort in SQL before the limit, so a filtered or
         MAC-list view is complete; ``coverage`` says which listed MACs matched."""
         since, until = _inv_window("device" if kind == "devices" else "ap", scope)
@@ -286,7 +286,7 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
         flags = ({"muted": config.get("muted_devices", []) or [] if muted else None,
                   "role": role,
                   "client_min": client_min(config.get("client_evidence_min_frames"))}
-                 if kind == "devices" else {"trusted": trusted})
+                 if kind == "devices" else {"trusted": trusted, "inferred": inferred})
         # band/sort arrive validated (Literal -> 422); the store's ValueError is
         # a programming guard, not an input path.
         lister = store.list_devices if kind == "devices" else store.list_aps
@@ -312,8 +312,11 @@ def create_app(store: Store, config: Config, pipeline: Pipeline,
     def access_points(limit: int = 500, scope: str = "active", q: str = "",
                       band: Literal["all", "2.4", "5"] = "all", trusted: bool = False,
                       sort: Literal["recent", "rssi_desc", "rssi_asc", "beacons"] = "recent",
+                      inferred: Literal["show", "hide"] = "show",
                       user: str = Depends(current_user)) -> dict:
-        r = _inventory("aps", limit, scope, q, band, sort, trusted=trusted)
+        # inferred: APs heard only through client data (#207); "hide" drops them.
+        r = _inventory("aps", limit, scope, q, band, sort, trusted=trusted,
+                       inferred=inferred)
         return {"access_points": r["rows"], "capped": r["capped"], "coverage": r["coverage"]}
 
     @app.get("/api/search")

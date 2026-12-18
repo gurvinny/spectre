@@ -266,9 +266,12 @@ class TestAssociationStore(StoreCase):
         self.assertNotIn("last_ssid", r)
         self.store.upsert_aps([ap(RA, 100, ssid="ExampleNet")])
         self.assertEqual(self.row(now=100)["assoc_ssid"], "ExampleNet")
-        # An AP heard with no SSID (hidden) reads as unknown, not "".
-        self.store.upsert_aps([ap(RA, 101, ssid="")])
-        self.assertIsNone(self.row(now=100)["assoc_ssid"])
+        # An AP only ever heard with no SSID (hidden) reads as unknown, not "".
+        # (A stored SSID is kept when a later row has none, #207.)
+        hidden = "00:00:5E:00:53:0A"
+        self.store.upsert_aps([ap(hidden, 101, ssid="")])
+        self.store.upsert_devices([device(RD, 101, assoc_bssid=hidden, assoc_seen=101)])
+        self.assertIsNone(self.row(now=101)["assoc_ssid"])
 
     def test_assoc_expires_at_read(self):
         self.store.upsert_aps([ap(RA, 100)])
@@ -398,6 +401,98 @@ class TestAssociationStore(StoreCase):
                                        probed=["New"])])
             [r] = old.list_devices(role="all", now=200)
             self.assertEqual((r["assoc_bssid"], r["probed_ssids"]), (RA, ["New"]))
+        finally:
+            old.close()
+
+
+
+class TestInferredApStore(StoreCase):
+    """APs heard only through client data are stored as inferred (#207)."""
+
+    def one(self, **kw):
+        [r] = self.store.list_aps(**kw)
+        return r
+
+    def test_restart_does_not_downgrade_beaconed_ap(self):
+        self.store.upsert_aps([ap(RA, 100, ssid="ExampleNet", observed_via="beacon")])
+        # A fresh in-memory row after a restart, re-seen only through data.
+        self.store.upsert_aps([ap(RA, 200, ssid="", observed_via="data", beacons=0)])
+        r = self.one()
+        self.assertEqual((r["observed_via"], r["ssid"], r["last_seen"]),
+                         ("beacon", "ExampleNet", 200))
+
+    def test_beacon_upgrades_inferred(self):
+        self.store.upsert_aps([ap(RA, 100, ssid="", observed_via="data", beacons=0)])
+        self.assertEqual(self.one()["observed_via"], "data")
+        self.store.upsert_aps([ap(RA, 200, ssid="ExampleNet", observed_via="beacon",
+                                  first_seen=200)])
+        r = self.one()
+        self.assertEqual((r["observed_via"], r["ssid"], r["first_seen"]),
+                         ("beacon", "ExampleNet", 100))
+
+    def test_search_keeps_ssid_after_data_only_upsert(self):
+        self.store.upsert_aps([ap(RA, 100, ssid="ExampleNet")])
+        self.store.upsert_aps([ap(RA, 200, ssid="", observed_via="data")])
+        hits = {(r["kind"], r["ref"]) for r in self.store.search("examplenet")["results"]}
+        self.assertIn(("ap", RA), hits)
+
+    def test_ap_without_observed_via_is_beaconed(self):
+        self.store.upsert_aps([ap(RA, 100)])
+        self.assertEqual(self.one()["observed_via"], "beacon")
+
+    def test_trust_waits_for_beacon(self):
+        self.store.add_known_network("ExampleNet", RA, None)
+        self.store.upsert_aps([ap(RA, 100, ssid="", observed_via="data", beacons=0)])
+        self.assertEqual(self.one()["is_known"], 0)
+        self.assertEqual(self.store.list_aps(trusted=True), [])
+        self.store.upsert_aps([ap(RA, 200, ssid="ExampleNet", observed_via="beacon")])
+        self.assertEqual(self.one()["is_known"], 1)
+        self.assertEqual([a["bssid"] for a in self.store.list_aps(trusted=True)], [RA])
+
+    def test_inferred_hide_filter(self):
+        b2 = "00:00:5E:00:53:02"
+        self.store.upsert_aps([ap(RA, 100), ap(b2, 200, ssid="", observed_via="data")])
+        self.assertEqual({a["bssid"] for a in self.store.list_aps()}, {RA, b2})
+        self.assertEqual({a["bssid"] for a in self.store.list_aps(inferred="show")},
+                         {RA, b2})
+        self.assertEqual([a["bssid"] for a in self.store.list_aps(inferred="hide")], [RA])
+        with self.assertRaises(ValueError):
+            self.store.list_aps(inferred="bogus")
+
+    def test_inferred_ap_is_still_role_evidence(self):
+        self.store.upsert_aps([ap(RA, 100, ssid="", observed_via="data")])
+        self.store.upsert_devices([device(RA, 100)])
+        self.assertEqual(self.store.list_devices(), [])
+        [r] = self.store.list_devices(role="all")
+        self.assertEqual(r["role"], "ap")
+
+    def test_prune_keeps_known_beaconed_only(self):
+        old = time.time() - 10 * 86400
+        b2 = "00:00:5E:00:53:02"
+        self.store.upsert_aps([ap(RA, old, ssid="", observed_via="data"),
+                               ap(b2, old, observed_via="beacon")])
+        self.store.add_known_network("A", RA, None)
+        self.store.add_known_network("B", b2, None)
+        report = self.store.prune_inventory(86400, 86400, [])
+        self.assertEqual(report["aps_purged"], 1)
+        self.assertEqual([a["bssid"] for a in self.store.list_aps()], [b2])
+
+    def test_migrate_adds_observed_via_as_beacon(self):
+        import sqlite3
+        path = self.tmp.file("old3.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE access_points (bssid TEXT PRIMARY KEY, ssid TEXT,"
+                   " band TEXT, channels TEXT, first_seen REAL, last_seen REAL,"
+                   " last_rssi INTEGER, beacons INTEGER DEFAULT 0,"
+                   " is_known INTEGER DEFAULT 0)")
+        db.execute("INSERT INTO access_points(bssid,ssid,last_seen) VALUES(?,?,?)",
+                   (RA, "Old", 100))
+        db.commit()
+        db.close()
+        old = Store(path)
+        try:
+            [r] = old.list_aps()
+            self.assertEqual((r["ssid"], r["observed_via"]), ("Old", "beacon"))
         finally:
             old.close()
 

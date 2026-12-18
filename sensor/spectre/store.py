@@ -53,10 +53,13 @@ BANDS = {"all", "2.4", "5"}
 # An AP is trusted when the evil-twin allowlist names its exact BSSID. Read live:
 # access_points.is_known is only rewritten when a beacon arrives, so it goes stale
 # for an AP trusted or untrusted while quiet.
-_TRUSTED = ("upper(bssid) IN (SELECT upper(bssid) FROM known_networks "
-            "WHERE bssid IS NOT NULL)")
+# An inferred AP (#207, heard only through client data) is never trusted until a
+# beacon confirms it, so a hand-added allowlist entry applies once one arrives.
+_TRUSTED = ("observed_via='beacon' AND upper(bssid) IN (SELECT upper(bssid) "
+            "FROM known_networks WHERE bssid IS NOT NULL)")
 _AP_COLUMNS = ("bssid,ssid,band,channels,first_seen,last_seen,last_rssi,beacons,"
-               f"({_TRUSTED}) AS is_known")
+               f"observed_via,({_TRUSTED}) AS is_known")
+INFERRED_FILTERS = ("show", "hide")
 # A device MAC has AP evidence when it beacons (any access_points row) or Known
 # Networks names it. Role is derived from that and the ToDS data count on every
 # read (#205), so a late beacon or an allowlist edit needs no reclassify step.
@@ -170,7 +173,8 @@ CREATE TABLE IF NOT EXISTS access_points (
     last_seen   REAL,
     last_rssi   INTEGER,
     beacons     INTEGER DEFAULT 0,
-    is_known    INTEGER DEFAULT 0
+    is_known    INTEGER DEFAULT 0,
+    observed_via TEXT DEFAULT 'beacon'  -- 'beacon' or 'data' (inferred, #207)
 );
 
 CREATE TABLE IF NOT EXISTS known_networks (
@@ -287,6 +291,8 @@ _FRAME_V2_COLUMNS = (
 _DEVICE_ADDED_COLUMNS = (("client_frames", "INTEGER DEFAULT 0"), ("assoc_bssid", "TEXT"),
                          ("assoc_seen", "REAL"), ("last_probed_ssid", "TEXT"),
                          ("probed_ssids", "TEXT"))
+# Every AP stored before #207 came from a beacon, so the column defaults to it.
+_AP_ADDED_COLUMNS = (("observed_via", "TEXT DEFAULT 'beacon'"),)
 # Defaults for device dict keys a caller may leave out.
 _DEVICE_DEFAULTS = {"client_frames": 0, "assoc_bssid": None, "assoc_seen": None,
                     "last_probed_ssid": None, "probed_ssids": None}
@@ -414,7 +420,8 @@ class Store:
         existing rows read the new columns as NULL. Caller holds the lock.
         """
         for table, columns in (("frames", _FRAME_V2_COLUMNS),
-                               ("devices", _DEVICE_ADDED_COLUMNS)):
+                               ("devices", _DEVICE_ADDED_COLUMNS),
+                               ("access_points", _AP_ADDED_COLUMNS)):
             have = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             for name, sql_type in columns:
                 if name not in have:
@@ -512,18 +519,27 @@ class Store:
         for i in range(0, len(aps), UPSERT_CHUNK):
             with self._lock:
                 for a in aps[i:i + UPSERT_CHUNK]:
-                    self._db.execute(
+                    # Merge, never downgrade (#207): a beacon wins over data, and
+                    # an empty SSID (an inferred or fresh row) keeps the stored one.
+                    row = self._db.execute(
                         "INSERT INTO access_points(bssid,ssid,band,channels,first_seen,"
-                        "last_seen,last_rssi,beacons,is_known) "
+                        "last_seen,last_rssi,beacons,is_known,observed_via) "
                         "VALUES(:bssid,:ssid,:band,:channels,:first_seen,:last_seen,"
-                        ":last_rssi,:beacons,:is_known) "
+                        ":last_rssi,:beacons,:is_known,:observed_via) "
                         "ON CONFLICT(bssid) DO UPDATE SET "
-                        "ssid=excluded.ssid, band=excluded.band, "
+                        "ssid=CASE WHEN coalesce(excluded.ssid,'')='' "
+                        "THEN access_points.ssid ELSE excluded.ssid END, "
+                        "band=excluded.band, "
                         "channels=excluded.channels, last_seen=excluded.last_seen, "
                         "last_rssi=excluded.last_rssi, beacons=excluded.beacons, "
-                        "is_known=excluded.is_known", a)
+                        "is_known=excluded.is_known, "
+                        "observed_via=CASE WHEN access_points.observed_via='beacon' "
+                        "OR excluded.observed_via='beacon' THEN 'beacon' ELSE 'data' END "
+                        "RETURNING bssid,ssid,channels,band",
+                        {"observed_via": "beacon", **a}).fetchone()
                     if self._fts:
-                        self._fts_put("ap", a["bssid"], _ap_index(a))
+                        # Index the merged row, so a kept SSID stays searchable.
+                        self._fts_put("ap", a["bssid"], _ap_index(dict(row)))
                 self._db.commit()
 
     def list_devices(self, limit: int = 500, since: Optional[float] = None,
@@ -552,15 +568,18 @@ class Store:
     def list_aps(self, limit: int = 500, since: Optional[float] = None,
                  until: Optional[float] = None, *, q: Optional[Query] = None,
                  band: str = "all", trusted: bool = False,
-                 sort: str = "recent") -> list[dict]:
+                 sort: str = "recent", inferred: str = "show") -> list[dict]:
+        """Scoped AP list. ``inferred="hide"`` leaves out APs heard only through
+        client data (#207)."""
         return self._list_inventory("aps", limit, since, until, q=q, band=band,
-                                    trusted=trusted, sort=sort)
+                                    trusted=trusted, sort=sort, inferred=inferred)
 
     def _inventory_where(self, kind: str, since: Optional[float], until: Optional[float],
                          q: Optional[Query] = None, band: str = "all",
                          muted: Optional[Iterable[str]] = None,
                          trusted: bool = False, role: str = "all",
-                         client_min: int = 5) -> tuple[list[str], list]:
+                         client_min: int = 5,
+                         inferred: str = "show") -> tuple[list[str], list]:
         """WHERE clauses for a scoped, searched, filtered inventory read.
         `since` = last_seen >= (active), `until` = last_seen < (archived).
         `role` applies to devices only."""
@@ -568,6 +587,8 @@ class Store:
             raise ValueError(f"unknown band {band!r}")
         if role not in ROLE_FILTERS:
             raise ValueError(f"unknown role {role!r}")
+        if inferred not in INFERRED_FILTERS:
+            raise ValueError(f"unknown inferred filter {inferred!r}")
         _table, key, ssid = _INV[kind]
         clauses: list[str] = []
         args: list = []
@@ -615,7 +636,9 @@ class Store:
             else:
                 clauses.append("0")
         if trusted:
-            clauses.append(_TRUSTED)
+            clauses.append(f"({_TRUSTED})")
+        if kind == "aps" and inferred == "hide":
+            clauses.append("observed_via='beacon'")
         if kind == "devices" and _ROLE_WHERE[role] is not None:
             clauses.append(f"{_ROLE_SQL} {_ROLE_WHERE[role]}")
             args.append(int(client_min))
@@ -625,12 +648,13 @@ class Store:
                         until: Optional[float], *, q: Optional[Query] = None,
                         band: str = "all", muted: Optional[Iterable[str]] = None,
                         trusted: bool = False, sort: str = "recent",
-                        role: str = "all", client_min: int = 5) -> list[dict]:
+                        role: str = "all", client_min: int = 5,
+                        inferred: str = "show") -> list[dict]:
         if sort not in SORTS:
             raise ValueError(f"unknown sort {sort!r}")
         table, key, _ssid = _INV[kind]
         clauses, where_args = self._inventory_where(kind, since, until, q, band, muted,
-                                                    trusted, role, client_min)
+                                                    trusted, role, client_min, inferred)
         if kind == "aps":
             cols, args = _AP_COLUMNS, []
         else:
@@ -648,14 +672,14 @@ class Store:
                            until: Optional[float], *, band: str = "all",
                            muted: Optional[Iterable[str]] = None,
                            trusted: bool = False, role: str = "clients",
-                           client_min: int = 5) -> dict:
+                           client_min: int = 5, inferred: str = "show") -> dict:
         """Which MAC terms of a list match no row in this scope with these filters,
         and which of those the other inventory table holds (same scope, no filters
         but the Devices tab's default role, so a pure AP is never pointed there).
         ``role`` applies when *kind* is devices."""
         missing = self._terms_missing(kind, q.macs, since, until, band=band,
                                       muted=muted, trusted=trusted, role=role,
-                                      client_min=client_min)
+                                      client_min=client_min, inferred=inferred)
         other = "aps" if kind == "devices" else "devices"
         absent_there = set(self._terms_missing(other, tuple(missing), since, until,
                                                role="clients", client_min=client_min))
@@ -1120,7 +1144,7 @@ class Store:
                 if self._fts:
                     self._fts_del("device", m)
             stale_aps = [r["bssid"] for r in self._db.execute(
-                f"SELECT bssid FROM access_points WHERE last_seen < ? AND NOT {_TRUSTED}",
+                f"SELECT bssid FROM access_points WHERE last_seen < ? AND NOT ({_TRUSTED})",
                 (ap_cut,))]
             for b in stale_aps:
                 self._db.execute("DELETE FROM access_points WHERE bssid=?", (b,))

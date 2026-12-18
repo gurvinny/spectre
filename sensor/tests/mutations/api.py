@@ -186,6 +186,14 @@ MUTATIONS = [
      'shape = ({"assoc_expiry": assoc_expiry(config.get("assoc_expiry_seconds"))}',
      'shape = ({"assoc_expiry": config.get("assoc_expiry_seconds")}',
      "test_association_expires_by_setting"),
+    ("api-inferred-not-passed",
+     'else {"trusted": trusted, "inferred": inferred})',
+     'else {"trusted": trusted})',
+     "test_aps_inferred_filter"),
+    ("api-inferred-unvalidated",
+     'inferred: Literal["show", "hide"] = "show",\n                      user',
+     'inferred: str = "show",\n                      user',
+     "test_aps_inferred_filter"),
 ]
 
 SURVIVORS = {}
