@@ -361,3 +361,41 @@ test.describe("device roles (#205)", () => {
     await expect(again.getByRole("radio", { name: "APs only" })).toBeChecked();
   });
 });
+
+test.describe("device roles layout (#205)", () => {
+  test("every Retention unit fits inside its box", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/settings#retention");
+    const row = page.getByText("AP client evidence", { exact: true });
+    await expect(row).toBeVisible();
+    const units = page.locator("span.font-mono.text-xs.text-muted");
+    await expect(units.filter({ hasText: /^frames$/ })).toHaveCount(1);
+    const clipped = await units.evaluateAll((spans) => spans
+      .filter((s) => {
+        const box = s.parentElement!.getBoundingClientRect();
+        const r = s.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(s);
+        const text = range.getBoundingClientRect();
+        return s.scrollWidth > s.clientWidth || text.right > box.right - 4 || r.right > box.right;
+      })
+      .map((s) => s.textContent));
+    expect(clipped).toEqual([]);
+  });
+
+  test("phone sort sheet fits a short screen and scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 560 });
+    await page.goto("/inventory?tab=devices&scope=all");
+    await page.getByRole("button", { name: /^Sort and filter/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+    await expect(sheet).toBeVisible();
+    const box = (await sheet.boundingBox())!;
+    expect(box.y, "sheet top is on screen").toBeGreaterThanOrEqual(0);
+    const first = sheet.getByRole("radio", { name: "Last seen" });
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toBeInViewport();
+    const done = sheet.getByRole("button", { name: "Done" });
+    await done.scrollIntoViewIfNeeded();
+    await expect(done).toBeInViewport();
+  });
+});

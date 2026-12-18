@@ -415,7 +415,8 @@ function Num({ label, hint, unit, k, v, set }: { label: string; hint?: string; u
           onChange={(e) => set(k, Number(e.target.value))}
           className={cn("num-bare h-full min-w-0 flex-1 bg-transparent font-mono text-sm text-right tabular-nums text-text outline-none", unit ? "pl-2.5 pr-1" : "px-2.5")}
         />
-        {unit && <span className="w-8 shrink-0 pr-2.5 font-mono text-xs text-muted">{unit}</span>}
+        {/* min-w keeps short units (h, s, %) at one width; a word such as "frames" grows the suffix. */}
+        {unit && <span className="min-w-8 shrink-0 pr-2.5 font-mono text-xs text-muted">{unit}</span>}
       </span>
     </Row>
   );

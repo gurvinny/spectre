@@ -331,7 +331,7 @@ function SortFilterButton({
               role="dialog"
               aria-modal="true"
               aria-label="Sort and filter"
-              className="fixed inset-x-0 bottom-0 z-[61] rounded-t-xl border-t border-line bg-surface shadow-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col gap-4"
+              className="fixed inset-x-0 bottom-0 z-[61] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-t-xl border-t border-line bg-surface shadow-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col gap-4"
             >
               {panel("sheet")}
             </div>
