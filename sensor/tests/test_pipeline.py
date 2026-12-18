@@ -333,6 +333,28 @@ class TestAssociation(PipelineCase):
         self.ingest(t + 1, type="DATA", src=ROGUE, dst=DEV, bssid=ROGUE, fl=0x02)
         self.assertEqual(self.rows()[DEV]["assoc_bssid"], ROGUE)
 
+    def test_receiver_then_sender_keeps_its_rssi_range(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=AP, dst=DEV2, bssid=AP, fl=0x02, rssi=-30)
+        self.rows()
+        for i, rssi in enumerate((-62, -70, -55)):
+            self.ingest(t + 1 + i, type="DATA", src=DEV2, dst=AP, bssid=AP, fl=0x01, rssi=rssi)
+        r = self.rows()[DEV2]
+        self.assertEqual((r["last_rssi"], r["min_rssi"], r["max_rssi"]), (-55, -70, -55))
+
+    def test_restart_then_receive_keeps_rssi_and_probes(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=DEV, dst=AP, bssid=AP, fl=0x01, rssi=-50)
+        for i in range(3):
+            self.probe(t + i, f"Net{i}")
+        self.rows()
+        self.pipe = Pipeline(self.store, self.cfg)        # restart: empty maps
+        self.ingest(t + 5, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02, rssi=-20)
+        self.probe(t + 6, "NewNet")
+        r = self.rows()[DEV]
+        self.assertEqual((r["min_rssi"], r["max_rssi"]), (-50, -50))
+        self.assertEqual(r["probed_ssids"], ["NewNet", "Net2", "Net1", "Net0"])
+
     def test_restart_keeps_association_and_probes(self):
         t = time.time()
         self.ingest(t, type="BEACON", src=AP, dst="FF:FF:FF:FF:FF:FF", bssid=AP,

@@ -35,6 +35,8 @@ CLIENT_MIN_DEFAULT = 5
 # Seconds without data before "connected to" is no longer shown (setting
 # assoc_expiry_seconds, about 60 hop sweeps).
 ASSOC_EXPIRY_DEFAULT = 300.0
+# Probed SSIDs kept per device, newest first.
+PROBED_CAP = 8
 
 TO_DS = 0x01
 FROM_DS = 0x02

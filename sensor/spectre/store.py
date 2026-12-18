@@ -32,7 +32,7 @@ from typing import Any, Iterable, Optional
 
 from .models import FRAME_COLUMNS, Event, Threat, SEVERITY
 from .query import Query, fts_expression, parse_query
-from .roles import ROLE_FILTERS
+from .roles import PROBED_CAP, ROLE_FILTERS
 
 log = logging.getLogger(__name__)
 
@@ -464,9 +464,13 @@ class Store:
                         ":assoc_bssid,:assoc_seen,:last_probed_ssid,:probed_ssids) "
                         "ON CONFLICT(mac) DO UPDATE SET "
                         "last_seen=excluded.last_seen, bands=excluded.bands, "
-                        "last_rssi=excluded.last_rssi, "
-                        "min_rssi=MIN(devices.min_rssi,excluded.min_rssi), "
-                        "max_rssi=MAX(devices.max_rssi,excluded.max_rssi), "
+                        # A receive-only row has no RSSI of its own (#206), and
+                        # SQLite's MIN/MAX of a NULL is NULL: keep what is known.
+                        "last_rssi=coalesce(excluded.last_rssi,devices.last_rssi), "
+                        "min_rssi=coalesce(MIN(devices.min_rssi,excluded.min_rssi),"
+                        "devices.min_rssi,excluded.min_rssi), "
+                        "max_rssi=coalesce(MAX(devices.max_rssi,excluded.max_rssi),"
+                        "devices.max_rssi,excluded.max_rssi), "
                         "frames=excluded.frames, "
                         "client_frames=MAX(coalesce(devices.client_frames,0),"
                         "excluded.client_frames), "
@@ -482,11 +486,25 @@ class Store:
                         "last_probed_ssid=coalesce(excluded.last_probed_ssid,"
                         "devices.last_probed_ssid) "
                         "RETURNING mac,last_probed_ssid,probed_ssids,is_random,bands",
-                        {**_DEVICE_DEFAULTS, **d}).fetchone()
+                        {**_DEVICE_DEFAULTS, **d,
+                         "probed_ssids": self._merged_probes(d)}).fetchone()
                     if self._fts:
                         # Index the merged row, so stored probes stay searchable.
                         self._fts_put("device", d["mac"], _device_index(dict(row)))
                 self._db.commit()
+
+    def _merged_probes(self, d: dict) -> Optional[str]:
+        """The fresh probed list ahead of the stored history it does not repeat,
+        capped. After a restart the in-memory list holds only new probes, so
+        writing it alone would cut the history to them. Caller holds the lock;
+        one primary-key read, on the flush worker, only when there are probes."""
+        fresh = _probed_list(d.get("probed_ssids"))
+        if not fresh:
+            return d.get("probed_ssids")
+        row = self._db.execute("SELECT probed_ssids FROM devices WHERE mac=?",
+                               (d["mac"],)).fetchone()
+        stored = _probed_list(row[0]) if row else []
+        return json.dumps((fresh + [s for s in stored if s not in fresh])[:PROBED_CAP])
 
     def upsert_aps(self, aps: list[dict]) -> None:
         if not aps:

@@ -109,6 +109,20 @@ class TestInventory(StoreCase):
         [row] = self.store.list_devices()
         self.assertEqual((row["min_rssi"], row["max_rssi"]), (-70, -40))
 
+    def test_device_upsert_without_rssi_keeps_the_stored_range(self):
+        # A receive-only row (FromDS, #206) has no RSSI of its own; it must not
+        # wipe a range already stored, and a range stored as NULL must recover.
+        m = "AA:00:00:00:00:01"
+        self.store.upsert_devices([device(m, 100, last_rssi=-55, min_rssi=-70, max_rssi=-40)])
+        self.store.upsert_devices([device(m, 200, last_rssi=None, min_rssi=None, max_rssi=None)])
+        [row] = self.store.list_devices()
+        self.assertEqual((row["last_rssi"], row["min_rssi"], row["max_rssi"]), (-55, -70, -40))
+        n = "AA:00:00:00:00:02"
+        self.store.upsert_devices([device(n, 100, last_rssi=None, min_rssi=None, max_rssi=None)])
+        self.store.upsert_devices([device(n, 200, last_rssi=-62, min_rssi=-62, max_rssi=-62)])
+        row = [d for d in self.store.list_devices() if d["mac"] == n][0]
+        self.assertEqual((row["last_rssi"], row["min_rssi"], row["max_rssi"]), (-62, -62, -62))
+
     def test_ap_upsert_overwrites_live_fields(self):
         self.store.upsert_aps([ap("00:00:5E:00:53:01", 100)])
         self.store.upsert_aps([ap("00:00:5E:00:53:01", 200, ssid="Renamed",
@@ -297,6 +311,24 @@ class TestAssociationStore(StoreCase):
         self.store.upsert_devices([device(RD, 202, probed=["C", "A", "B"])])
         r = self.row()
         self.assertEqual((r["probed_ssids"], r["last_probed_ssid"]), (["C", "A", "B"], "C"))
+
+    def test_fresh_probes_merge_ahead_of_stored(self):
+        # After a restart the in-memory list holds only new probes; the stored
+        # history stays behind them, de-duplicated, capped at 8 (#206).
+        self.store.upsert_devices([device(RD, 100, probed=[f"Net{i}" for i in range(7, -1, -1)])])
+        self.store.upsert_devices([device(RD, 200, probed=["New", "Net3"])])
+        r = self.row()
+        self.assertEqual(r["probed_ssids"],
+                         ["New", "Net3", "Net7", "Net6", "Net5", "Net4", "Net2", "Net1"])
+        self.assertEqual(r["last_probed_ssid"], "New")
+        hits = {x["ref"] for x in self.store.search("net7")["results"]}
+        self.assertEqual(hits, {RD})
+        # Bad stored JSON is history lost, not a failed flush.
+        with self.store._lock:
+            self.store._db.execute("UPDATE devices SET probed_ssids='nope'")
+            self.store._db.commit()
+        self.store.upsert_devices([device(RD, 300, probed=["Again"])])
+        self.assertEqual(self.row()["probed_ssids"], ["Again"])
 
     def test_search_finds_probed_ssid(self):
         self.store.upsert_devices([device(RD, 100, probed=["Home", "CoffeeShop"]),

@@ -27,7 +27,7 @@ from typing import Optional
 from .config import Config
 from .detect import Engine, SlidingWindow
 from .models import Event, Threat, now
-from .roles import association, client_min as _client_min, device_role, is_client_frame
+from .roles import PROBED_CAP, association, client_min as _client_min, device_role, is_client_frame
 from .store import Store
 from .wazuh import WazuhForwarder
 
@@ -39,7 +39,6 @@ SUBSCRIBER_QUEUE_CAP = 50
 MALFORMED_WARN_S = 60.0   # at most one dropped-lifecycle-line warning per board per minute
 BAD_LINE_ROW_S = 10.0     # at most one stored bad_line row per board per 10 s; the rest are counted
 BAD_LINE_MAX_BYTES = 2048 # bytes of a bad line kept as hex; longer lines are cut
-PROBED_CAP = 8            # probed SSIDs kept per device, newest first (#206)
 
 
 def _is_random_mac(mac: Optional[str]) -> bool:
