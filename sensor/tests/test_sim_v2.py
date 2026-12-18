@@ -4,6 +4,7 @@ hardware-free paths (CI, Browser QA, sim mode) exercise the same data a flashed
 board produces. Author: gurvinny"""
 import asyncio
 import contextlib
+import dataclasses
 import io
 import json
 import re
@@ -246,6 +247,55 @@ class TestV2Frames(unittest.TestCase):
                 self.assertEqual(f["dur"], 0, f)
             else:
                 self.assertGreater(f["dur"], 0, f)
+
+
+
+class TestUnheardAp(unittest.TestCase):
+    """An AP heard only through its clients' data, for the inferred-AP path (#207)."""
+
+    def check_band(self, band):
+        s, clock = sim(band)
+        lines = []
+        for _ in range(2000):
+            lines += s.background()
+            clock.advance(1 / 45)
+        fs = frames(lines)
+        mine = [f for f in fs if generate.UNHEARD_AP in (f.get("src"), f.get("bssid"))]
+        data = [f for f in mine if f["type"] == "DATA"]
+        self.assertEqual(len(data), len(mine), "only DATA frames name it")
+        self.assertGreaterEqual(len(data), 5)
+        for f in data:
+            self.assertEqual(f["bssid"], generate.UNHEARD_AP)
+            tods = f["dst"] == generate.UNHEARD_AP
+            self.assertIn(f["src"] if tods else f["dst"], generate._CLIENTS, f)
+            self.assertEqual(f["fl"] & 0x03, 0x01 if tods else 0x02, f)
+        self.assertTrue(any(f["dst"] == generate.UNHEARD_AP for f in data))
+        self.assertTrue(any(f["src"] == generate.UNHEARD_AP for f in data))
+        return lines
+
+    def test_unheard_ap_only_in_data(self):
+        self.assertEqual(generate.UNHEARD_AP, "00:00:5E:00:53:0F")
+        for band in ("2.4GHz", "5GHz"):
+            self.check_band(band)
+
+    def test_unheard_ap_becomes_inferred_in_pipeline(self):
+        lines = self.check_band("2.4GHz")
+        tmp = TempDir()
+        store = Store(tmp.file("s.db"))
+        try:
+            pipe = Pipeline(store, Config(store))
+            parser = Parser("sim-2.4GHz")
+            t = 1000.0
+            for ln in lines:
+                ev = parser.parse_line(ln)
+                if ev is not None:
+                    t += 1 / 45
+                    pipe.ingest(dataclasses.replace(ev, received_at=t))
+            ap = pipe._aps[generate.UNHEARD_AP]
+            self.assertEqual((ap["observed_via"], ap["beacons"]), ("data", 0))
+        finally:
+            store.close()
+            tmp.cleanup()
 
 
 class TestApInfo(unittest.TestCase):

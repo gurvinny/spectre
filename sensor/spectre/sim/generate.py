@@ -97,6 +97,11 @@ _CLIENTS = ["00:00:5E:00:53:10", "00:00:5E:00:53:11", "00:00:5E:00:53:12",
             "36:00:5E:00:53:13"]  # last one is a randomized MAC
 _CLIENT_OUIS = {"00:00:5E:00:53:10": ["0050F2"], "00:00:5E:00:53:11": ["0017F2", "0050F2"],
                 "00:00:5E:00:53:12": ["00904C"], "36:00:5E:00:53:13": ["0017F2"]}
+# An AP heard only through its clients' data, never beaconing on a channel the
+# board samples (#207): the console infers it. One channel per band.
+UNHEARD_AP = "00:00:5E:00:53:0F"
+_UNHEARD_CH = {"2.4GHz": 9, "5GHz": 44}
+_UNHEARD_RATE = 1 / 40   # of background calls; ~1 frame/s at 45 fps
 # Elements that feed the ap_info hash, so a change to any of them is "changed".
 _IE_KEYS = ("ssid", "sec", "akm", "pairwise", "group", "pmf", "wpa1", "ht", "vht", "he",
             "eht", "wps", "csa", "ouis")
@@ -141,6 +146,8 @@ class Simulator:
         self.rng = random.Random(seed)
         # v2 extras never touch self.rng: v1 output stays identical per seed.
         self._prng = random.Random(None if seed is None else f"v2-{seed}")
+        # The unheard AP rolls apart too, so the background choices stay per seed.
+        self._urng = random.Random(None if seed is None else f"unheard-{seed}")
         self.clock = clock
         self.drop_rate = drop_rate
         self.config = _plan(band)
@@ -356,6 +363,9 @@ class Simulator:
         aps = self._aps
         if self.fw == "v2" and any(a["ch"] not in active for a in aps):
             aps = [a for a in aps if a["ch"] in active] or aps
+        unheard = self._unheard(active)
+        if unheard is not None:
+            return unheard
         roll = self.rng.random()
         ap = self.rng.choice(aps)
         client = self.rng.choice(_CLIENTS)
@@ -378,6 +388,24 @@ class Simulator:
             out += self._frame(dict(ch=f["ch"], rssi=self._prng.randint(-92, -20),
                                     type="CTRL", dst=f["src"]), droppable=True)
         return out
+
+    def _unheard(self, active: list[int]) -> Optional[list[str]]:
+        """Now and then a data frame between a client and UNHEARD_AP, in place of
+        this call's background frame (one frame per call, the same in v1 and v2):
+        ToDS mostly, sometimes the AP's FromDS reply. Never a beacon or probe
+        response. None when it is not this call's turn."""
+        ch = _UNHEARD_CH[self.band]
+        if ch not in active or self._urng.random() >= _UNHEARD_RATE:
+            return None
+        client = self._urng.choice(_CLIENTS)
+        rssi = self._urng.randint(-85, -55)
+        if self._urng.random() < 0.75:
+            f = dict(ch=ch, rssi=rssi, type="DATA", src=client, dst=UNHEARD_AP,
+                     bssid=UNHEARD_AP)
+        else:
+            f = dict(ch=ch, rssi=rssi, type="DATA", src=UNHEARD_AP, dst=client,
+                     bssid=UNHEARD_AP)
+        return self._frame(f, droppable=True)
 
     def _rssi(self) -> int:
         return self.rng.randint(-92, -20)
