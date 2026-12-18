@@ -111,6 +111,113 @@ class TestInventory(PipelineCase):
         self.assertEqual(set(self.pipe._aps), {AP})
         self.assertEqual([a["bssid"] for a in self.store.list_aps()], [AP])
 
+OTHER = "00:00:5E:00:53:02"
+
+
+class TestDeviceRole(PipelineCase):
+    """A beaconing MAC is an AP, not a client device, unless it sends ToDS data (#205)."""
+
+    def ingest(self, t, **fields):
+        self.pipe.ingest(frame(t, **fields))
+
+    def beacon(self, t, mac=AP, ssid="ExampleNet"):
+        self.ingest(t, type="BEACON", src=mac, dst="FF:FF:FF:FF:FF:FF", bssid=mac, ssid=ssid)
+
+    def tods(self, t, n, mac=AP):
+        for i in range(n):
+            self.ingest(t + i * 0.01, type="DATA", src=mac, dst=OTHER, bssid=OTHER, fl=0x01)
+
+    def roles(self):
+        self.pipe._flush_inventory()
+        return {d["mac"]: d["role"] for d in self.store.list_devices(role="all")}
+
+    def test_beacon_then_frames_is_ap_not_device(self):
+        t = time.time()
+        self.beacon(t)
+        self.ingest(t + 1, type="PROBE_RESP", src=AP, dst=DEV, bssid=AP, ssid="ExampleNet")
+        self.ingest(t + 2, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02)
+        self.assertEqual(self.roles(), {AP: "ap"})
+        self.assertEqual(self.store.list_devices(), [])
+        self.assertEqual(self.pipe.overview()["devices"], 0)
+        self.assertEqual(self.pipe.build_summary()["devices"], 0)
+        self.assertEqual(self.pipe.overview()["access_points"], 1)
+
+    def test_frame_before_first_beacon_reclassifies_without_work(self):
+        t = time.time()
+        self.ingest(t, type="DATA", src=AP, dst=DEV, bssid=AP, fl=0x02)
+        self.assertEqual(self.roles(), {AP: "client"})
+        self.assertEqual(self.pipe.overview()["devices"], 1)
+        self.beacon(t + 1)
+        self.assertEqual(self.roles(), {AP: "ap"})
+        self.assertEqual([d["mac"] for d in self.store.list_devices()], [])
+        self.assertEqual(self.pipe.overview()["devices"], 0)
+
+    def test_beaconing_mac_with_five_tods_is_both(self):
+        t = time.time()
+        self.beacon(t)
+        self.tods(t + 1, 4)
+        self.assertEqual(self.roles()[AP], "ap")
+        self.assertEqual(self.pipe.device_count(), 0)
+        self.tods(t + 2, 1)
+        self.assertEqual(self.roles()[AP], "both")
+        self.assertEqual([d["mac"] for d in self.store.list_devices()], [AP])
+        self.assertEqual(self.pipe.overview()["devices"], 1)
+        self.assertEqual(self.pipe.build_summary()["devices"], 1)
+
+    def test_threshold_follows_setting(self):
+        self.cfg.set("client_evidence_min_frames", 2)
+        t = time.time()
+        self.beacon(t)
+        self.tods(t + 1, 2)
+        self.assertEqual(self.pipe.device_count(), 1)
+
+    def test_scan_probes_never_make_both(self):
+        t = time.time()
+        self.beacon(t)
+        for i in range(50):
+            self.ingest(t + 1 + i * 0.01, type="PROBE_REQ", src=AP, dst="FF:FF:FF:FF:FF:FF",
+                        bssid="FF:FF:FF:FF:FF:FF", fl=0x01)
+        for kind in ("AUTH", "ASSOC_REQ"):
+            for i in range(5):
+                self.ingest(t + 2 + i * 0.01, type=kind, src=AP, dst=OTHER, bssid=OTHER,
+                            fl=0x01)
+        # FromDS and WDS data from the AP are the AP's own traffic.
+        for fl in (0x02, 0x03):
+            for i in range(5):
+                self.ingest(t + 3 + i * 0.01, type="DATA", src=AP, dst=OTHER, bssid=AP,
+                            fl=fl)
+        self.assertEqual(self.roles()[AP], "ap")
+        self.assertEqual(self.pipe._devices[AP]["client_frames"], 0)
+        self.assertEqual(self.pipe.device_count(), 0)
+
+    def test_known_network_mac_is_ap(self):
+        self.store.add_known_network("Mine", DEV.lower(), None)
+        self.pipe.refresh_known_networks()
+        self.ingest(time.time(), type="DATA", src=DEV, dst=OTHER, bssid=DEV, fl=0x02)
+        self.assertEqual(self.pipe.overview()["devices"], 0)
+        self.assertEqual(self.roles(), {DEV: "ap"})
+
+    def test_sql_and_memory_roles_agree(self):
+        t = time.time()
+        self.beacon(t)                                    # ap
+        self.beacon(t, mac=OTHER)
+        self.tods(t + 1, 5, mac=OTHER)                    # both
+        self.ingest(t + 2, type="PROBE_REQ", src=DEV)     # client
+        self.ingest(t + 2, type="PROBE_REQ", src="00:00:5E:00:53:11")
+        roles = self.roles()
+        self.assertEqual(sorted(roles.values()), ["ap", "both", "client", "client"])
+        self.assertEqual(self.pipe.device_count(),
+                         sum(1 for r in roles.values() if r != "ap"))
+
+    def test_device_ssid_not_taken_from_own_beacons(self):
+        t = time.time()
+        self.beacon(t, ssid="ExampleNet")
+        self.ingest(t + 1, type="PROBE_RESP", src=AP, dst=DEV, bssid=AP, ssid="ExampleNet")
+        self.pipe._flush_inventory()
+        [row] = self.store.list_devices(role="all")
+        self.assertIsNone(row["last_ssid"])
+
+
 class TestThreats(PipelineCase):
 
     @staticmethod
@@ -166,8 +273,9 @@ class TestViewsAndStream(PipelineCase):
         self.pipe.ingest(frame(t, band="5GHz", sensor="s5", type="PROBE_REQ",
                                ch=36, src=DEV))
         ov = self.pipe.overview()
+        # The beaconing AP is not also counted as a client device (#205).
         self.assertEqual((ov["total_frames"], ov["devices"], ov["access_points"]),
-                         (2, 2, 1))
+                         (2, 1, 1))
         self.assertEqual(ov["channels"], {"6": 1, "36": 1})
         self.assertEqual(ov["band_breakdown"], {"2.4GHz": 1, "5GHz": 1})
         self.assertEqual({s["sensor"] for s in ov["sensors"]}, {"sensor-test", "s5"})

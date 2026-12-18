@@ -26,6 +26,7 @@ from typing import Optional
 from .config import Config
 from .detect import Engine, SlidingWindow
 from .models import Event, Threat, now
+from .roles import device_role, is_client_frame
 from .store import Store
 from .wazuh import WazuhForwarder
 
@@ -195,8 +196,9 @@ class Pipeline:
 
     def _update_inventory(self, ev: Event) -> None:
         # Access point (from AP-originated frames carrying a BSSID/SSID).
-        if ev.bssid and ev.bssid == ev.src and ev.frame_type in (
-                "BEACON", "PROBE_RESP"):
+        own_ap_frame = bool(ev.bssid) and ev.bssid == ev.src and ev.frame_type in (
+            "BEACON", "PROBE_RESP")
+        if own_ap_frame:
             ap = self._aps.get(ev.bssid)
             if ap is None:
                 ap = self._aps[ev.bssid] = {
@@ -226,16 +228,21 @@ class Pipeline:
                     "last_seen": ev.received_at, "bands": set(),
                     "last_rssi": ev.rssi, "min_rssi": ev.rssi,
                     "max_rssi": ev.rssi, "frames": 0,
-                    "is_random": int(_is_random_mac(mac)), "last_ssid": ev.ssid}
+                    "is_random": int(_is_random_mac(mac)), "last_ssid": None,
+                    "client_frames": 0}
             d["last_seen"] = ev.received_at
             d["frames"] += 1
+            # Client evidence for the role rule (roles.py): ToDS data only.
+            if is_client_frame(ev):
+                d["client_frames"] += 1
             if ev.band:
                 d["bands"].add(ev.band)
             if ev.rssi is not None:
                 d["last_rssi"] = ev.rssi
                 d["min_rssi"] = min(d["min_rssi"] or ev.rssi, ev.rssi)
                 d["max_rssi"] = max(d["max_rssi"] or ev.rssi, ev.rssi)
-            if ev.ssid:
+            # An AP's own beacons name its network, not one it is "on".
+            if ev.ssid and not own_ap_frame:
                 d["last_ssid"] = ev.ssid
             self._dirty_devices.add(mac)
 
@@ -451,6 +458,14 @@ class Pipeline:
     def unsubscribe(self, q: asyncio.Queue) -> None:
         self.subscribers.discard(q)
 
+    def device_count(self) -> int:
+        """Client devices in the live map: every role but pure AP, by the same rule
+        the store applies in SQL. O(devices); for overview and summary only."""
+        client_min = int(self.cfg("client_evidence_min_frames", 5))
+        return sum(1 for mac, d in self._devices.items()
+                   if device_role(mac in self._aps or mac.upper() in self._known_bssids,
+                                  d.get("client_frames", 0), client_min) != "ap")
+
     def build_summary(self) -> dict:
         t = now()
         bands: dict[str, int] = {}
@@ -462,7 +477,7 @@ class Pipeline:
             "ts": t,
             "fps": self.fps(),
             "total_frames": self.total_frames,
-            "devices": len(self._devices),
+            "devices": self.device_count(),
             "access_points": len(self._aps),
             "threats_last_hour": self.store.count_threats_since(t - 3600),
             "band_breakdown": bands,
@@ -502,7 +517,7 @@ class Pipeline:
             "uptime_seconds": round(t - self.started_at, 1),
             "fps": self.fps(),
             "total_frames": self.total_frames,
-            "devices": len(self._devices),
+            "devices": self.device_count(),
             "access_points": len(self._aps),
             "known_aps": sum(1 for a in self._aps.values() if a["is_known"]),
             "threats_last_hour": self.store.count_threats_since(t - 3600),
