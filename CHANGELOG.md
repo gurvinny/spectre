@@ -6,6 +6,10 @@ release names the firmware it ships.
 
 ## [Unreleased]
 
+## [1.0.0-beta.3] - 2026-12-19
+
+Sensor and console `1.0.0-beta.3`, firmware `2.1.0` (unchanged).
+
 ### Console
 - Inventory gets a Sort & filter control: sort by last seen, strongest or weakest signal, or most beacons
   (access points), and filter by band and by Trusted only (access points) or Muted only (devices). On a

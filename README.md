@@ -20,7 +20,7 @@
 [![Browser QA](https://img.shields.io/github/actions/workflow/status/gurvinny/spectre/browser-qa.yml?branch=main&style=flat-square&label=Browser%20QA&labelColor=11282C&color=64DEBE)](../../actions/workflows/browser-qa.yml)
 [![Trivy](https://img.shields.io/github/actions/workflow/status/gurvinny/spectre/trivy.yml?branch=main&style=flat-square&label=Trivy&labelColor=11282C&color=64DEBE)](../../actions/workflows/trivy.yml)
 <br/>
-[![Version](https://img.shields.io/badge/Version-1.0.0--beta.2-C8FF8D.svg?style=flat-square&labelColor=11282C)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.0--beta.3-C8FF8D.svg?style=flat-square&labelColor=11282C)](CHANGELOG.md)
 [![Firmware](https://img.shields.io/badge/Firmware-2.1.0-C8FF8D.svg?style=flat-square&logo=espressif&logoColor=white&labelColor=11282C)](firmware/README.md)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-C8FF8D.svg?style=flat-square&logo=gnu&logoColor=white&labelColor=11282C)](LICENSE)
 <br/>
