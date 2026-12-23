@@ -42,6 +42,6 @@
     "pngjs": "^7.0.0",
     "tailwindcss": "^4.0.0",
     "three": "^0.187.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
